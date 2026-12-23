@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Parking App",
+    "slug": "parking-app",
+    "scheme": "parkingapp",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Lokacija nam treba da prepoznamo u kojoj se parking zoni nalaziš."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0b6e63",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Lokacija nam treba da prepoznamo u kojoj se parking zoni nalaziš."
+        }
+      ]
+    ]
+  }
+}

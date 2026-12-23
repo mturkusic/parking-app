@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { errorText } from '../lib/errors';
+import { centsToInput, dateTime, money, newKey, normalizePlate, parseMoney, METHOD_LABEL } from '../lib/format';
+
+type Shift = { id: string; opened_at: string; opening_cash_cents: number };
+type PermitType = { id: string; name: string; price_cents: number; currency: string };
+type Sale = {
+  id: string; created_at: string; amount_cents: number; currency: string; method: string | null;
+  receipt_number: string | null; status: string;
+  permit: { plate: string; permit_type: { name: string } | null } | null;
+};
+type CloseResult = { expected_cents: number; counted_cents: number; difference_cents: number };
+
+export default function Counter({ userId }: { userId: string }) {
+  const [shift, setShift] = useState<Shift | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [types, setTypes] = useState<PermitType[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [closed, setClosed] = useState<CloseResult | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    const { data, error: e } = await supabase.from('cash_shifts')
+      .select('id, opened_at, opening_cash_cents')
+      .eq('cashier_id', userId).is('closed_at', null).maybeSingle();
+    if (e) { setError(errorText(e, 'Ne mogu učitati smjenu.')); setLoading(false); return; }
+    const s = (data as Shift | null) ?? null;
+    setShift(s);
+    if (s) {
+      const [t, p] = await Promise.all([
+        supabase.from('permit_types').select('id, name, price_cents, currency')
+          .eq('active', true).eq('sold_at_counter', true).order('name'),
+        supabase.from('payments')
+          .select('id, created_at, amount_cents, currency, method, receipt_number, status, permit:permits(plate, permit_type:permit_types(name))')
+          .eq('shift_id', s.id).order('created_at', { ascending: false }),
+      ]);
+      if (t.error || p.error) setError('Ne mogu učitati podatke smjene.');
+      setTypes((t.data as PermitType[]) ?? []);
+      setSales((p.data as unknown as Sale[]) ?? []);
+    } else { setTypes([]); setSales([]); }
+    setLoading(false);
+  }, [userId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (loading && !shift) return <p className="muted">Učitavanje…</p>;
+
+  return (
+    <>
+      <h1>Blagajna</h1>
+      {error && <div className="error" role="alert">{error}</div>}
+      {notice && <div className="success" role="status">{notice}</div>}
+      {closed && <CloseSummary r={closed} />}
+      {!shift
+        ? <OpenShift onOpened={(msg) => { setClosed(null); setNotice(msg); load(); }} onError={setError} />
+        : (
+          <>
+            <ShiftBar shift={shift} sales={sales} />
+            <SellForm types={types} onError={setError} onSold={(msg) => { setNotice(msg); setClosed(null); load(); }} />
+            <h2>Prodaja u ovoj smjeni</h2>
+            <SalesTable sales={sales} />
+            <CloseShift
+              onError={setError}
+              onClosed={(r) => { setClosed(r); setNotice(null); load(); }}
+            />
+          </>
+        )}
+    </>
+  );
+}
+
+function CloseSummary({ r }: { r: CloseResult }) {
+  const ok = r.difference_cents === 0;
+  return (
+    <div className="panel" role="status">
+      <h2>Smjena zatvorena</h2>
+      <p>Očekivano u blagajni: <strong>{money(r.expected_cents)}</strong> · Izbrojano: <strong>{money(r.counted_cents)}</strong></p>
+      <p className={ok ? 'diff-ok' : 'diff-bad'}>
+        {ok ? 'Razlike nema.' : `Razlika: ${money(r.difference_cents)} (${r.difference_cents > 0 ? 'višak' : 'manjak'}).`}
+      </p>
+    </div>
+  );
+}
+
+function OpenShift({ onOpened, onError }: { onOpened: (msg: string) => void; onError: (m: string | null) => void }) {
+  const [amount, setAmount] = useState('0,00');
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); onError(null);
+    const cents = parseMoney(amount);
+    if (cents === null) { onError('Upiši iznos u KM, npr. 50,00.'); return; }
+    setBusy(true);
+    const { error } = await supabase.rpc('open_shift', { p_opening_cents: cents });
+    setBusy(false);
+    if (error) onError(errorText(error)); else onOpened('Smjena je otvorena.');
+  }
+  return (
+    <form className="panel" onSubmit={submit}>
+      <h2>Otvori smjenu</h2>
+      <p className="muted">Prije prodaje upiši koliko gotovine je u blagajni na početku smjene.</p>
+      <div className="formgrid">
+        <label className="field">Početni iznos (KM)
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </label>
+        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Otvaranje…' : 'Otvori smjenu'}</button>
+      </div>
+    </form>
+  );
+}
+
+function ShiftBar({ shift, sales }: { shift: Shift; sales: Sale[] }) {
+  const ok = sales.filter((s) => s.status === 'succeeded');
+  const cash = ok.filter((s) => s.method === 'cash').reduce((a, s) => a + s.amount_cents, 0);
+  const card = ok.filter((s) => s.method === 'card').reduce((a, s) => a + s.amount_cents, 0);
+  return (
+    <div className="cards">
+      <div className="card"><div className="label">Smjena otvorena</div><div className="value" style={{ fontSize: 16 }}>{dateTime(shift.opened_at)}</div></div>
+      <div className="card"><div className="label">Početni iznos</div><div className="value">{money(shift.opening_cash_cents)}</div></div>
+      <div className="card"><div className="label">Gotovina prodana</div><div className="value">{money(cash)}</div></div>
+      <div className="card"><div className="label">Kartica prodana</div><div className="value">{money(card)}</div></div>
+      <div className="card"><div className="label">Očekivano u blagajni</div><div className="value">{money(shift.opening_cash_cents + cash)}</div></div>
+    </div>
+  );
+}
+
+function SellForm({ types, onSold, onError }: { types: PermitType[]; onSold: (msg: string) => void; onError: (m: string | null) => void }) {
+  const [typeId, setTypeId] = useState('');
+  const [plate, setPlate] = useState('');
+  const [method, setMethod] = useState<'cash' | 'card'>('cash');
+  const [holder, setHolder] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Isti ključ se koristi pri ponovnom pokušaju (dupli klik, pad veze), a mijenja se čim se promijeni bilo koje polje.
+  const key = useRef(newKey());
+  const touch = () => { key.current = newKey(); };
+
+  useEffect(() => { if (!typeId && types.length) setTypeId(types[0].id); }, [types, typeId]);
+  const type = types.find((t) => t.id === typeId);
+  const pl = normalizePlate(plate);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); onError(null);
+    if (!type) { onError('Izaberi vrstu karte.'); return; }
+    if (pl.length < 3 || pl.length > 12) { onError('Tablica nije ispravna (3 do 12 slova i brojeva).'); return; }
+    setBusy(true);
+    const { data, error } = await supabase.rpc('sell_permit_counter', {
+      p_permit_type_id: type.id, p_plate: pl, p_method: method,
+      p_idempotency_key: key.current, p_holder: holder.trim() || null,
+    });
+    if (error) { setBusy(false); onError(errorText(error)); return; }
+    const pay = await supabase.from('payments').select('receipt_number').eq('permit_id', data as string).maybeSingle();
+    setBusy(false);
+    const rn = (pay.data as { receipt_number: string | null } | null)?.receipt_number;
+    onSold(`Karta izdata: ${pl}, ${type.name}, ${money(type.price_cents, type.currency)} (${METHOD_LABEL[method]}).${rn ? ` Račun ${rn}.` : ''}`);
+    setPlate(''); setHolder(''); touch();
+  }
+
+  return (
+    <form className="panel" onSubmit={submit}>
+      <h2>Prodaj kartu</h2>
+      {types.length === 0 && <p className="muted">Nema vrsta karata dostupnih za prodaju na blagajni. Admin ih podešava u Cjeniku.</p>}
+      <div className="formgrid">
+        <label className="field">Vrsta karte
+          <select value={typeId} onChange={(e) => { setTypeId(e.target.value); touch(); }}>
+            {types.map((t) => <option key={t.id} value={t.id}>{t.name} · {money(t.price_cents, t.currency)}</option>)}
+          </select>
+        </label>
+        <label className="field">Tablica
+          <input value={plate} autoCapitalize="characters" autoComplete="off" placeholder="npr. A12-B-345"
+            onChange={(e) => { setPlate(e.target.value); touch(); }} />
+          {plate && <span className="hint">Upisuje se kao: <strong>{pl || '—'}</strong></span>}
+        </label>
+        <label className="field">Ime vlasnika (nije obavezno)
+          <input value={holder} maxLength={80} onChange={(e) => { setHolder(e.target.value); touch(); }} />
+        </label>
+      </div>
+      <div className="field" style={{ margin: '12px 0' }}>Način plaćanja
+        <div className="radios" role="radiogroup">
+          <label><input type="radio" name="method" checked={method === 'cash'} onChange={() => { setMethod('cash'); touch(); }} /> Gotovina</label>
+          <label><input type="radio" name="method" checked={method === 'card'} onChange={() => { setMethod('card'); touch(); }} /> Kartica</label>
+        </div>
+      </div>
+      <button className="btn primary" type="submit" disabled={busy || !type}>
+        {busy ? 'Obrada…' : `Naplati${type ? ' ' + money(type.price_cents, type.currency) : ''} i izdaj kartu`}
+      </button>
+      <p className="hint">Probni način: plaćanje i račun nisu fiskalizirani.</p>
+    </form>
+  );
+}
+
+function SalesTable({ sales }: { sales: Sale[] }) {
+  if (sales.length === 0) return <div className="empty tablewrap">Još nema prodaje u ovoj smjeni.</div>;
+  return (
+    <div className="tablewrap">
+      <table>
+        <thead><tr><th>Vrijeme</th><th>Tablica</th><th>Karta</th><th>Način</th><th className="num">Iznos</th><th>Račun</th></tr></thead>
+        <tbody>
+          {sales.map((s) => (
+            <tr key={s.id}>
+              <td>{dateTime(s.created_at)}</td>
+              <td><strong>{s.permit?.plate ?? '—'}</strong></td>
+              <td>{s.permit?.permit_type?.name ?? '—'}</td>
+              <td>{s.method ? METHOD_LABEL[s.method] ?? s.method : '—'}</td>
+              <td className="num">{money(s.amount_cents, s.currency)}</td>
+              <td>{s.receipt_number ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CloseShift({ onClosed, onError }: { onClosed: (r: CloseResult) => void; onError: (m: string | null) => void }) {
+  const [counted, setCounted] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); onError(null);
+    const cents = parseMoney(counted);
+    if (cents === null) { onError('Upiši izbrojani iznos u KM, npr. 120,50.'); return; }
+    if (!window.confirm(`Zatvoriti smjenu s izbrojanih ${centsToInput(cents)} KM? Poslije toga se ne može dodati prodaja u ovu smjenu.`)) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc('close_shift', { p_counted_cents: cents, p_note: note.trim() || null });
+    setBusy(false);
+    if (error) { onError(errorText(error)); return; }
+    const row = (data as CloseResult[])[0];
+    onClosed(row);
+  }
+  return (
+    <form className="panel" onSubmit={submit}>
+      <h2>Zatvori smjenu</h2>
+      <p className="muted">Izbroji gotovinu u blagajni i upiši iznos. Sistem računa razliku. Kartična plaćanja se ne broje.</p>
+      <div className="formgrid">
+        <label className="field">Izbrojano u blagajni (KM)
+          <input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} />
+        </label>
+        <label className="field">Napomena (nije obavezno)
+          <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <button className="btn" type="submit" disabled={busy}>{busy ? 'Zatvaranje…' : 'Zatvori smjenu'}</button>
+      </div>
+    </form>
+  );
+}

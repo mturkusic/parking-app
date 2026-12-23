@@ -1,0 +1,51 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const user = { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'admin@x.ba', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const session = { access_token: 'a.b.c', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now()/1000)+3600, refresh_token: 'r', user };
+  let role = process.env.ROLE || 'admin';
+  const rows = Array.from({length: 50}, (_, i) => ({ id: 'p'+i, created_at: new Date(Date.now()-i*3600e3).toISOString(), kind: i%2?'karta':'sesija', plate: 'TZ'+(100+i)+'AA', description: i%2?'Mjesečna karta':'Tuzla · Zona A', amount_cents: i%2?4000:100, currency: 'BAM', method: i%3?'card':'cash', channel: ['app','web','cashier'][i%3], status: i===4?'refunded':'succeeded', receipt_number: 'R-2026-'+String(i+1).padStart(6,'0'), fiscal_status: 'not_fiscalized', buyer_email: role==='admin' ? 'k'+i+'@x.ba' : null, cashier_id: null }));
+  let calls = [];
+  await page.route('**/localhost:54321/**', async route => {
+    const u = new URL(route.request().url()); const p = u.pathname;
+    const json = (o, s=200) => route.fulfill({ status: s, contentType: 'application/json', headers: {'access-control-allow-origin':'*','access-control-allow-headers':'*'}, body: JSON.stringify(o) });
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: {'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'} });
+    if (p.endsWith('/auth/v1/token')) { const body = route.request().postDataJSON(); return body.password === 'good-pass' ? json({ ...session, user }) : json({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400); }
+    if (p.endsWith('/auth/v1/logout')) return json({}, 204);
+    if (p.endsWith('/rest/v1/profiles')) return json({ role });
+    if (p.endsWith('/rpc/staff_summary')) return json([{ revenue_cents: 970000, payments_count: 123, cash_cents: 480000, card_cents: 490000, active_sessions: 7, active_permits: 41 }]);
+    if (p.endsWith('/rpc/staff_payments')) { const b = route.request().postDataJSON(); calls.push(b); const off = b.p_offset||0, lim = b.p_limit||100; return json(rows.slice(0, 0).concat(off >= 50 ? [] : rows.slice(0, lim))); }
+    return json({}, 404);
+  });
+  await page.goto('http://localhost:4173/');
+  await page.waitForSelector('text=Prijavi se');
+  await page.fill('input[type=email]', 'admin@x.ba'); await page.fill('input[type=password]', 'bad');
+  await page.click('button[type=submit]'); await page.waitForSelector('text=Pogrešan e-mail ili lozinka');
+  console.log('bad login message OK');
+  await page.fill('input[type=password]', 'good-pass'); await page.click('button[type=submit]');
+  await page.waitForSelector('text=Posljednje uplate'); await page.waitForSelector('text=970.000,00 KM, text=9.700,00 KM').catch(()=>{});
+  await page.waitForSelector('.card');
+  console.log('cards:', await page.$$eval('.card', els => els.map(e => e.innerText.replace(/\n/g,': ')).join(' | ')));
+  console.log('overview rows:', await page.$$eval('tbody tr', e => e.length));
+  await page.screenshot({ path: (process.env.OUT||'.') + '/overview.png' });
+  await page.click('text=Uplate'); await page.waitForSelector('h1:has-text("Uplate")'); await page.waitForSelector('tbody tr');
+  console.log('payments rows:', await page.$$eval('tbody tr', e => e.length), '| has Kupac col:', await page.$$eval('th', e => e.some(x => x.innerText.toLowerCase()==='kupac')));
+  await page.selectOption('select', 'cashier'); await page.waitForTimeout(400);
+  console.log('channel filter sent:', JSON.stringify(calls[calls.length-1]));
+  await page.click('text=Sljedeća'); await page.waitForTimeout(400);
+  console.log('page2 empty msg:', await page.isVisible('text=Nema uplata u ovom periodu'));
+  await page.click('text=Prethodna'); await page.waitForSelector('tbody tr');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('text=Izvezi u Excel')]);
+  const fs = require('fs'); const path = await dl.path(); const csv = fs.readFileSync(path, 'utf8');
+  console.log('csv bom:', csv.charCodeAt(0)===0xFEFF, '| lines:', csv.split('\r\n').length, '| header:', csv.split('\r\n')[0].slice(1,60));
+  await page.screenshot({ path: (process.env.OUT||'.') + '/payments.png' });
+  await page.click('text=Odjava'); await page.waitForSelector('text=Prijavi se');
+  console.log('logout OK');
+  if (errors.length) console.log('PAGE ERRORS:', errors.slice(0,5));
+  await b.close();
+})();

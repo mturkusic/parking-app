@@ -1,0 +1,19 @@
+feature,area,priority,original,clone,notes
+Interaktivna karta parking zona,karta,must,yes,no,potvrđeno (opis na Google Play)
+Odabir vozila i zone pa start sesije,sesija,must,yes,no,potvrđeno
+Bezgotovinsko plaćanje u aplikaciji (kartica),plaćanje,must,yes,no,potvrđeno; prijavljena greška pri prvom unosu kartice
+Aktivna sesija sa statusom i brojačem,sesija,must,yes,no,potvrđeno
+Obavijesti o sesiji i isteku vremena,obavijesti,must,yes,no,potvrđeno
+Više registarskih tablica po nalogu,vozila,must,yes,no,potvrđeno
+Historija aktivnih i završenih sesija,historija,must,yes,no,potvrđeno
+Računi za sesije,historija,should,yes,no,potvrđeno (SourceForge opis)
+Registracija i prijava,onboarding,must,yes,no,pretpostavka; način prijave nije naveden
+Ručni izbor zone kad lokacija ne radi,karta,should,yes,no,potvrđeno u recenziji (Tuzla)
+Lokalizacija (bosanski) i zone za BiH,lokalizacija,must,yes,no,potvrđeno
+Brisanje podataka na zahtjev,privatnost,should,yes,no,potvrđeno (data safety)
+Izbor trajanja 2 ili 3 sata,sesija,should,no,no,dodatak: korisnici traže (original nudi samo 1 h ili dan)
+Produženje sesije,sesija,should,yes,no,pretpostavka
+Ispravna lokacija u svim gradovima,karta,should,no,no,dodatak: recenzija navodi da lokacija često ne radi u Tuzli
+Povezivanje s parking platformom operatera,integracija,could,yes,skip,ugovori i hardver operatera; u prvoj verziji lažni operater
+Operaterska desktop aplikacija (tarife pretplatnici izvještaji),operater,could,yes,skip,odvojen proizvod; izvan opsega prve verzije
+Podaci o zonama i tarifama konkretnih gradova,podaci,could,yes,skip,pripadaju operaterima
