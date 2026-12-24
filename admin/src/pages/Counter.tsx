@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { errorText } from '../lib/errors';
 import { centsToInput, dateTime, money, newKey, normalizePlate, parseMoney, METHOD_LABEL } from '../lib/format';
+import { VIOLATION_STATUS, violationBadge, type ViolationRow } from '../lib/violation';
 
 type Shift = { id: string; opened_at: string; opening_cash_cents: number };
 type PermitType = { id: string; name: string; price_cents: number; currency: string };
 type Sale = {
   id: string; created_at: string; amount_cents: number; currency: string; method: string | null;
-  receipt_number: string | null; status: string;
+  receipt_number: string | null; status: string; kind: string;
   permit: { plate: string; permit_type: { name: string } | null } | null;
 };
 type CloseResult = { expected_cents: number; counted_cents: number; difference_cents: number };
@@ -34,7 +35,7 @@ export default function Counter({ userId }: { userId: string }) {
         supabase.from('permit_types').select('id, name, price_cents, currency')
           .eq('active', true).eq('sold_at_counter', true).order('name'),
         supabase.from('payments')
-          .select('id, created_at, amount_cents, currency, method, receipt_number, status, permit:permits(plate, permit_type:permit_types(name))')
+          .select('id, created_at, amount_cents, currency, method, receipt_number, status, kind, permit:permits(plate, permit_type:permit_types(name))')
           .eq('shift_id', s.id).order('created_at', { ascending: false }),
       ]);
       if (t.error || p.error) setError('Ne mogu učitati podatke smjene.');
@@ -60,6 +61,7 @@ export default function Counter({ userId }: { userId: string }) {
           <>
             <ShiftBar shift={shift} sales={sales} />
             <SellForm types={types} onError={setError} onSold={(msg) => { setNotice(msg); setClosed(null); load(); }} />
+            <PayViolation onError={setError} onPaid={(msg) => { setNotice(msg); setClosed(null); load(); }} />
             <h2>Prodaja u ovoj smjeni</h2>
             <SalesTable sales={sales} />
             <CloseShift
@@ -190,6 +192,78 @@ function SellForm({ types, onSold, onError }: { types: PermitType[]; onSold: (ms
   );
 }
 
+function PayViolation({ onPaid, onError }: { onPaid: (msg: string) => void; onError: (m: string | null) => void }) {
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<ViolationRow[] | null>(null);
+  const [method, setMethod] = useState<'cash' | 'card'>('cash');
+  const [busy, setBusy] = useState<string | null>(null);
+  // ključ po nalogu i načinu plaćanja: ponavlja se samo pri ponovnom pokušaju iste naplate
+  const keys = useRef<Record<string, string>>({});
+
+  async function search(e: React.FormEvent) {
+    e.preventDefault(); onError(null);
+    const t = q.trim();
+    if (!t) { onError('Upiši tablicu ili broj naloga.'); return; }
+    const isNumber = /^n-/i.test(t);
+    const { data, error } = await supabase.rpc('find_violations', isNumber ? { p_number: t } : { p_plate: t });
+    if (error) { onError(errorText(error)); return; }
+    setFound((data as ViolationRow[]) ?? []);
+  }
+
+  async function pay(v: ViolationRow) {
+    onError(null);
+    const k = `${v.id}:${method}`;
+    keys.current[k] ??= newKey();
+    setBusy(v.id);
+    const { data, error } = await supabase.rpc('pay_violation_counter', {
+      p_violation_id: v.id, p_method: method, p_idempotency_key: keys.current[k],
+    });
+    setBusy(null);
+    if (error) { onError(errorText(error)); return; }
+    const pay = await supabase.from('payments').select('receipt_number').eq('id', data as string).maybeSingle();
+    const rn = (pay.data as { receipt_number: string | null } | null)?.receipt_number;
+    delete keys.current[k];
+    onPaid(`Nalog ${v.number} je plaćen: ${money(v.amount_cents, v.currency)} (${METHOD_LABEL[method]}).${rn ? ` Račun ${rn}.` : ''}`);
+    setFound((cur) => (cur ?? []).map((x) => (x.id === v.id ? { ...x, status: 'paid' } : x)));
+  }
+
+  return (
+    <div className="panel">
+      <h2>Naplata prekršajnog naloga</h2>
+      <form className="formgrid" onSubmit={search}>
+        <label className="field">Tablica ili broj naloga
+          <input value={q} autoComplete="off" placeholder="npr. A12-B-345 ili N-2026-000001" onChange={(e) => { setQ(e.target.value); setFound(null); }} />
+        </label>
+        <button className="btn" type="submit">Traži</button>
+      </form>
+      {found && found.length === 0 && <p className="muted">Nema naloga za ovaj upit.</p>}
+      {found && found.length > 0 && (
+        <>
+          <div className="field" style={{ margin: '12px 0' }}>Način plaćanja
+            <div className="radios" role="radiogroup">
+              <label><input type="radio" name="vmethod" checked={method === 'cash'} onChange={() => setMethod('cash')} /> Gotovina</label>
+              <label><input type="radio" name="vmethod" checked={method === 'card'} onChange={() => setMethod('card')} /> Kartica</label>
+            </div>
+          </div>
+          <div className="tablewrap"><table>
+            <thead><tr><th>Broj</th><th>Izdat</th><th>Tablica</th><th>Prekršaj</th><th className="num">Iznos</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              {found.map((v) => (
+                <tr key={v.id}>
+                  <td>{v.number}</td><td>{dateTime(v.issued_at)}</td><td><strong>{v.plate}</strong></td><td>{v.type_name}</td>
+                  <td className="num">{money(v.amount_cents, v.currency)}</td>
+                  <td><span className={`badge${violationBadge(v.status)}`}>{VIOLATION_STATUS[v.status] ?? v.status}</span></td>
+                  <td>{v.status === 'issued' && <button className="btn small primary" disabled={busy !== null} onClick={() => pay(v)}>{busy === v.id ? 'Naplata…' : `Naplati ${money(v.amount_cents, v.currency)}`}</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function SalesTable({ sales }: { sales: Sale[] }) {
   if (sales.length === 0) return <div className="empty tablewrap">Još nema prodaje u ovoj smjeni.</div>;
   return (
@@ -201,7 +275,7 @@ function SalesTable({ sales }: { sales: Sale[] }) {
             <tr key={s.id}>
               <td>{dateTime(s.created_at)}</td>
               <td><strong>{s.permit?.plate ?? '—'}</strong></td>
-              <td>{s.permit?.permit_type?.name ?? '—'}</td>
+              <td>{s.kind === 'violation' ? 'Prekršajni nalog' : s.permit?.permit_type?.name ?? '—'}</td>
               <td>{s.method ? METHOD_LABEL[s.method] ?? s.method : '—'}</td>
               <td className="num">{money(s.amount_cents, s.currency)}</td>
               <td>{s.receipt_number ?? '—'}</td>

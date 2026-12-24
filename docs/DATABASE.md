@@ -1,7 +1,7 @@
 # Baza podataka
 
 Izvor istine su migracije u `supabase/migrations/`. Ovaj dokument je mapa, ne zamjena za kod.
-Redoslijed: `001_init.sql` → `seed.sql` → `002_staff_permits.sql` → `seed_permits.sql` → `003_phase3_screens.sql` → `first_admin.sql`.
+Redoslijed: `001_init.sql` → `seed.sql` → `002_staff_permits.sql` → `seed_permits.sql` → `003_phase3_screens.sql` → `004_violations.sql` → `first_admin.sql`.
 Prije 001: u Supabaseu uključiti ekstenzije `postgis` i `btree_gist`.
 
 ## Tabele
@@ -21,6 +21,8 @@ Prije 001: u Supabaseu uključiti ekstenzije `postgis` i `btree_gist`.
 | `receipts` | Računi, jedan po uspješnoj uplati | `fiscal_status`, `fiscal_ref`, `fiscal_qr`, `fiscal_at` |
 | `cash_shifts` | Blagajničke smjene | Jedna otvorena smjena po blagajniku |
 | `audit_log` | Evidencija radnji osoblja | Samo dodavanje (trigger) |
+| `violation_types` | Vrste prekršaja i iznosi kazni (004) | Bez unaprijed upisanih kazni; unosi admin. Čitaju je svi prijavljeni (aktivne), piše admin. |
+| `violations` | Prekršajni nalozi (004) | **Klijenti nemaju direktan pristup**, samo kroz funkcije. Iznos i naziv vrste se prepisuju u nalog. Status `issued/paid/cancelled`. |
 
 ## Funkcije (API koji koriste aplikacije)
 
@@ -47,11 +49,13 @@ Očekivani iznos u smjeni = početni iznos + **gotovina** prodana u smjeni (kart
 
 **Direktno kroz tabele (RLS: samo admin):** izmjena `tariffs`, `permit_types` i `zones` (samo `name`, `active`). Svaka izmjena ostavlja zapis u `audit_log` (`catalog_insert/update/delete`, staro i novo, bez geometrije) preko triggera `audit_catalog_change`.
 
-**Pomoćne (ne zvati iz klijenta):** `app_role`, `has_role`, `require_role`, `normalize_plate_text`, `next_receipt_number`, `permit_end`, `write_audit`, `make_receipt` (trigger).
+**Kontrola i nalozi (004):** `issue_violation(p_plate, p_zone_id, p_type_id, p_note, p_idempotency_key)` (kontrolor, admin; odbija ako parking važi ili ako je za istu tablicu i zonu nalog izdat u zadnjih 60 min), `my_violations()`, `violation_print(p_violation_id)` (admin, blagajnik, kontrolor samo svoj), `find_violations(p_plate, p_number)` (blagajnik, admin), `pay_violation_counter(p_violation_id, p_method, p_idempotency_key)` (blagajnik, admin; traži otvorenu smjenu; pravi uplatu `kind = 'violation'` i račun), `staff_violations(p_from, p_to, p_status, p_limit, p_offset)` (admin, finansije), `cancel_violation(p_violation_id, p_reason)` (samo admin, samo neplaćen nalog). `check_plate` i `staff_payments` su proširene (`plate_validity` je zajednička interna provjera važenja; uplate naloga se vide kao tip `nalog`).
+
+**Pomoćne (ne zvati iz klijenta):** `plate_validity`, `app_role`, `has_role`, `require_role`, `normalize_plate_text`, `next_receipt_number`, `permit_end`, `write_audit`, `make_receipt` (trigger).
 
 ## Kodovi grešaka (tekst izuzetka)
 
-`forbidden`, `not_authenticated`, `bad_status`, `permit_overlap`, `vehicle_not_found`, `permit_type_not_found`, `bad_start`, `bad_channel`, `bad_method`, `bad_plate`, `bad_idempotency_key`, `no_open_shift`, `shift_already_open`, `zone_not_found`, `cannot_demote_self`, `bad_role`, `permit_not_found`, `active_items_exist`, `staff_account`, `audit_log_is_append_only`. Klijent ih prevodi u poruke na bosanskom.
+`forbidden`, `not_authenticated`, `bad_status`, `plate_valid`, `violation_exists`, `violation_type_not_found`, `violation_not_found`, `violation_not_payable`, `violation_paid`, `violation_not_cancellable`, `reason_required`, `note_too_long`, `search_required`, `idempotency_conflict`, `bad_amount`, `permit_overlap`, `vehicle_not_found`, `permit_type_not_found`, `bad_start`, `bad_channel`, `bad_method`, `bad_plate`, `bad_idempotency_key`, `no_open_shift`, `shift_already_open`, `zone_not_found`, `cannot_demote_self`, `bad_role`, `permit_not_found`, `active_items_exist`, `staff_account`, `audit_log_is_append_only`. Klijent ih prevodi u poruke na bosanskom.
 
 ## Pravila za izmjene baze
 

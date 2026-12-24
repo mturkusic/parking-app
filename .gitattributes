@@ -1,0 +1,13 @@
+# Kraj reda: Git sam rješava razlike između Windowsa i Linuxa.
+* text=auto
+# Skripte i SQL moraju ostati LF, inače pucaju na Linuxu/WSL/CI (Windows ih zna pretvoriti u CRLF).
+*.sh   text eol=lf
+*.sql  text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.md   text eol=lf
+# Binarni fajlovi
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary

@@ -1,17 +1,25 @@
-# Parking aplikacija: prva verzija
+# Parking aplikacija
 
-Mobilna aplikacija (Android i iOS) za pronalazak parking zone i plaćanje parkinga.
-Baza i prijava: **Supabase**. Aplikacija: **Expo (React Native)**.
+Mobilna aplikacija za vozače (Android i iOS), web panel za osoblje i baza (Supabase).
+**Git i GitHub: [`docs/GIT.md`](docs/GIT.md).**
+
+**Dokumentacija i stanje projekta: [`docs/README.md`](docs/README.md). Za nastavak rada počni sa [`docs/STATUS.md`](docs/STATUS.md).**
+AI asistenti: pročitaj [`AGENTS.md`](AGENTS.md).
 
 **Probni način:** plaćanje je simulirano. Ništa se ne naplaćuje. Pravi procesor plaćanja dolazi kasnije.
 
 ## Šta je u folderu
 
 ```
-supabase/migrations/001_init.sql   šema baze, pravila sigurnosti i funkcije (pokreće se jednom)
-supabase/seed.sql                  probna zona i tarife (pokreće se jednom, poslije prve)
-mobile/                            aplikacija
-mobile/.env.example                šablon za tvoje Supabase podatke
+supabase/migrations/001_init.sql          šema baze, pravila sigurnosti i funkcije vozača
+supabase/seed.sql                         probna zona i tarife
+supabase/migrations/002_staff_permits.sql osoblje, uloge, karte, blagajna, računi, brisanje podataka
+supabase/seed_permits.sql                 probne vrste karata i cijene
+supabase/first_admin.sql                  postavlja prvog admina
+supabase/tests/                           automatski testovi baze
+mobile/                                   aplikacija za vozače (Expo)
+admin/                                    web panel za osoblje (Vite + React)
+docs/                                     dokumentacija, stanje i plan
 ```
 
 ## Šta ti treba na računaru

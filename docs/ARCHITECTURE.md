@@ -41,6 +41,10 @@ Ulogu mijenja samo admin kroz `admin_set_role`. Prvi admin se postavlja ručno s
 | E-mail kupca u uplatama | | | | | da |
 | Zone (naziv, aktivnost), tarife, vrste karata | | | | | da |
 | Uloge, poništavanje karte, obrada zahtjeva za brisanje, evidencija radnji | | | | | da |
+| Izdavanje prekršajnog naloga | | da | | | da |
+| Naplata naloga na blagajni, pretraga naloga | | | da | | da |
+| Pregled svih naloga | | | | da | da |
+| Poništavanje neplaćenog naloga, vrste prekršaja i iznosi | | | | | da |
 
 Tačna pravila su u RLS politikama i `require_role(...)` pozivima u `002_staff_permits.sql`. Ako se tabela i kod razlikuju, **kod je istina**.
 
@@ -72,5 +76,5 @@ Svaka uspješna uplata automatski dobije red u `receipts` (trigger `make_receipt
 
 - `mobile/`: Expo SDK 58, React Native 0.88, TypeScript, Expo Router (`Stack.Protected` za prijavu). Podaci kroz `src/lib/api.ts`. Izgled iz `src/theme/tokens.ts` (generisano iz `docs/reference/tokens.json`, ne mijenjati ručno).
 - `admin/`: Vite + React 19 + TypeScript, bez routera (dva taba u `App.tsx`). Isti dizajn tokeni (u `styles.css`).
-- Uloga se čita iz `profiles.role`, ali to je samo za prikaz menija. **Prava provodi baza.** Tabovi panela po ulozi: admin (Pregled, Uplate, Blagajna, Karte, Smjene, Cjenovnik, Osoblje), finansije (Pregled, Uplate, Karte, Smjene), blagajnik (Blagajna), kontrolor (nema ekrana do Faze 5). Definisano u `TABS` u `admin/src/App.tsx`.
+- Uloga se čita iz `profiles.role`, ali to je samo za prikaz menija. **Prava provodi baza.** Tabovi panela po ulozi: admin (Pregled, Uplate, Blagajna, Kontrola, Karte, Nalozi, Smjene, Cjenovnik, Osoblje), finansije (Pregled, Uplate, Karte, Nalozi, Smjene), blagajnik (Blagajna), kontrolor (Kontrola). Admin vidi i Kontrolu, finansije i Naloge. Definisano u `TABS` u `admin/src/App.tsx`.
 - Prodaja na blagajni šalje **idempotency ključ** koji se mijenja čim se promijeni bilo koje polje forme, a ponavlja se samo pri ponovnom pokušaju iste prodaje (dupli klik, pad veze). Isti obrazac treba za svaku novu naplatu.

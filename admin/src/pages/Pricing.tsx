@@ -5,6 +5,7 @@ import { centsToInput, money, parseMoney } from '../lib/format';
 
 type Zone = { id: string; city: string; code: string; name: string; active: boolean };
 type Tariff = { id: string; zone_id: string; name: string; duration_minutes: number; price_cents: number; active: boolean };
+type VType = { id: string; name: string; amount_cents: number; active: boolean };
 type PType = { id: string; name: string; kind: string; period_unit: string; period_count: number; city: string; price_cents: number; sold_online: boolean; sold_at_counter: boolean; active: boolean };
 
 const KINDS: Record<string, { label: string; unit: string }> = {
@@ -18,17 +19,19 @@ export default function Pricing() {
   const [zones, setZones] = useState<Zone[]>([]);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [types, setTypes] = useState<PType[]>([]);
+  const [vtypes, setVtypes] = useState<VType[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [z, t, p] = await Promise.all([
+    const [z, t, p, v] = await Promise.all([
       supabase.from('zones').select('id, city, code, name, active').order('code'),
       supabase.from('tariffs').select('id, zone_id, name, duration_minutes, price_cents, active').order('duration_minutes'),
       supabase.from('permit_types').select('id, name, kind, period_unit, period_count, city, price_cents, sold_online, sold_at_counter, active').order('name'),
+      supabase.from('violation_types').select('id, name, amount_cents, active').order('name'),
     ]);
-    if (z.error || t.error || p.error) setError('Ne mogu učitati cjenovnik.');
-    setZones((z.data as Zone[]) ?? []); setTariffs((t.data as Tariff[]) ?? []); setTypes((p.data as PType[]) ?? []);
+    if (z.error || t.error || p.error || v.error) setError('Ne mogu učitati cjenovnik.');
+    setZones((z.data as Zone[]) ?? []); setTariffs((t.data as Tariff[]) ?? []); setTypes((p.data as PType[]) ?? []); setVtypes((v.data as VType[]) ?? []);
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -62,6 +65,14 @@ export default function Pricing() {
         <tbody>{types.map((p) => <TypeRow key={p.id} p={p} onDone={done} onFail={fail} />)}</tbody>
       </table></div>
       <NewType city={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
+
+      <h2 style={{ marginTop: 28 }}>Vrste prekršaja i iznosi kazni</h2>
+      <p className="hint">Iznose unosi i potvrđuje naručilac prema važećoj odluci. Sistem ne sadrži unaprijed upisane kazne. Iznos se pri izdavanju naloga prepisuje u nalog, pa kasnija izmjena ne mijenja već izdate naloge.</p>
+      <div className="tablewrap"><table>
+        <thead><tr><th>Naziv</th><th>Iznos (KM)</th><th>Aktivna</th><th></th></tr></thead>
+        <tbody>{vtypes.length === 0 ? <tr><td colSpan={4} className="muted">Još nema vrsta prekršaja. Dodaj prvu ispod.</td></tr> : vtypes.map((x) => <VTypeRow key={x.id} v={x} onDone={done} onFail={fail} />)}</tbody>
+      </table></div>
+      <NewVType onDone={done} onFail={fail} />
     </>
   );
 }
@@ -168,6 +179,44 @@ function NewType({ city, onDone, onFail }: { city: string } & RowProps) {
         <button className="btn" type="submit">Dodaj vrstu</button>
       </div>
       <p className="hint">Važi za cijeli grad {city}. Nova vrsta se odmah prodaje i online i na blagajni.</p>
+    </form>
+  );
+}
+
+function VTypeRow({ v, onDone, onFail }: { v: VType } & RowProps) {
+  const [amount, setAmount] = useState(centsToInput(v.amount_cents)); const [active, setActive] = useState(v.active);
+  const cents = parseMoney(amount);
+  const dirty = cents !== v.amount_cents || active !== v.active;
+  async function save() {
+    if (cents === null) { onFail({ message: 'check constraint' }); return; }
+    const { error } = await supabase.from('violation_types').update({ amount_cents: cents, active }).eq('id', v.id);
+    if (error) onFail(error); else onDone(`Prekršaj „${v.name}" je sačuvan: ${money(cents)}.`);
+  }
+  return (
+    <tr><td><strong>{v.name}</strong></td>
+      <td><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Iznos u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
+      <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="Vrsta prekršaja aktivna" /></td>
+      <td><button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button></td></tr>
+  );
+}
+
+function NewVType({ onDone, onFail }: RowProps) {
+  const [name, setName] = useState(''); const [amount, setAmount] = useState('');
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const cents = parseMoney(amount);
+    if (cents === null || !name.trim()) { onFail({ message: 'check constraint' }); return; }
+    const { error } = await supabase.from('violation_types').insert({ name: name.trim(), amount_cents: cents });
+    if (error) onFail(error); else { onDone(`Prekršaj „${name.trim()}" je dodan.`); setName(''); setAmount(''); }
+  }
+  return (
+    <form className="panel" onSubmit={add}>
+      <h2>Nova vrsta prekršaja</h2>
+      <div className="formgrid">
+        <label className="field">Naziv<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">Iznos (KM)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+        <button className="btn" type="submit">Dodaj prekršaj</button>
+      </div>
     </form>
   );
 }

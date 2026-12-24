@@ -15,6 +15,17 @@ const MESSAGES: Record<string, string> = {
   permit_not_found: 'Karta nije pronađena ili je već poništena.',
   cannot_demote_self: 'Ne možeš sam sebi oduzeti ulogu administratora.',
   zone_not_found: 'Zona nije pronađena.',
+  plate_valid: 'Parking za ovu tablicu trenutno važi. Nalog se ne može izdati.',
+  violation_exists: 'Za ovu tablicu i zonu je nalog već izdat u posljednjih 60 minuta.',
+  violation_type_not_found: 'Vrsta prekršaja nije dostupna.',
+  violation_not_found: 'Nalog nije pronađen.',
+  violation_not_payable: 'Nalog je već plaćen ili poništen.',
+  violation_paid: 'Plaćen nalog se ne može poništiti. Povrat novca radi se zasebno.',
+  violation_not_cancellable: 'Nalog je već poništen.',
+  reason_required: 'Razlog je obavezan.',
+  note_too_long: 'Napomena je predugačka (najviše 300 znakova).',
+  search_required: 'Upiši tablicu ili broj naloga.',
+  idempotency_conflict: 'Greška zahtjeva. Osvježi stranicu i pokušaj ponovo.',
 };
 
 export function errorText(e: { message?: string } | null | undefined, fallback = 'Radnja nije uspjela. Pokušaj ponovo.'): string {

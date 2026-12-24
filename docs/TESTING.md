@@ -8,7 +8,7 @@ bash supabase/tests/run_local_tests.sh
 ```
 - Potreban je PostgreSQL 15+ (server i contrib). Linux ili macOS direktno, Windows preko WSL-a.
 - Ako `initdb` nije na PATH-u: `PGBIN=/putanja/do/bin bash supabase/tests/run_local_tests.sh`.
-- Očekivan kraj ispisa: `PASS: 137   FAIL: 0` (phase1_test.sql 102, phase3_test.sql 35). Skripta vraća grešku ako ima ijedan FAIL.
+- Očekivan kraj ispisa: `PASS: 199   FAIL: 0` (phase1_test.sql 102, phase3_test.sql 35, phase5_test.sql 62). Skripta vraća grešku ako ima ijedan FAIL.
 
 Šta radi: `stubs.sql` pravi zamjene za Supabase (`auth.users`, `auth.uid()`, uloge `anon`/`authenticated`), pokreće 001 + seed + 002 + seed_permits, pa `phase1_test.sql`. Test se predstavlja kao svaki korisnik (`set role authenticated; set test.uid = '...'`) i provjerava šta smije i šta ne smije.
 
@@ -33,7 +33,11 @@ Obavezno pokrij: **vozač**, **tuđi podaci**, **uloga koja ne smije**, **anon**
 ## Web panel
 
 - `cd admin && npm run build` (uključuje provjeru tipova).
-- Skripte u `admin/tests/` (Playwright, lažni Supabase odgovori; upute u `admin/tests/README.md`): `phase2_ui_test.js` (prijava, Pregled, Uplate, izvoz) i `phase3_ui_test.js` (30 provjera: tabovi po ulozi, blagajna s ponovnim pokušajem i istim ključem, zatvaranje smjene, karte, cjenovnik, osoblje). One provjeravaju ekrane i šta panel šalje, **ne i da baza radi**.
+- Skripte u `admin/tests/` (Playwright, lažni Supabase odgovori; upute u `admin/tests/README.md`): `phase2_ui_test.cjs` (prijava, Pregled, Uplate, izvoz) `phase3_ui_test.cjs` (30 provjera: tabovi po ulozi, blagajna s ponovnim pokušajem i istim ključem, zatvaranje smjene, karte, cjenovnik, osoblje) i `phase5_ui_test.cjs` (27 provjera: Kontrola, izdavanje naloga s istim ključem pri ponovnom pokušaju, štampa, naplata naloga, Nalozi, vrste prekršaja). One provjeravaju ekrane i šta panel šalje, **ne i da baza radi**.
+
+## Automatski, na GitHubu (CI)
+
+`.github/workflows/ci.yml` na svakom pushu i pull requestu pokreće: testove baze, `tsc` za mobilnu aplikaciju i `npm run build` za panel. Ako CI padne, ne spajati u `main` dok se ne popravi. **CI još nije pokrenut na GitHubu** (nema ga gdje isprobati iz razvojnog okruženja), pa prvi push može tražiti sitnu ispravku.
 
 ## Šta mora proći prije objave stvarnim korisnicima
 

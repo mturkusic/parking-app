@@ -10,16 +10,18 @@ import Permits from './pages/Permits';
 import Shifts from './pages/Shifts';
 import Pricing from './pages/Pricing';
 import Staff from './pages/Staff';
-import Control from './pages/Control';
+import Inspect from './pages/Inspect';
+import Violations from './pages/Violations';
 
-type Tab = 'overview' | 'payments' | 'counter' | 'control' |'permits' | 'shifts' | 'pricing' | 'staff';
+type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'staff';
 // Koje uloge vide koji tab. Prava ipak provodi baza, ovo je samo meni.
 const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'overview', label: 'Pregled', roles: ['admin', 'finance'] },
   { id: 'payments', label: 'Uplate', roles: ['admin', 'finance'] },
   { id: 'counter', label: 'Blagajna', roles: ['admin', 'cashier'] },
-  { id: 'control', label: 'Kontrola', roles: ['admin', 'cashier', 'inspector'] },
+  { id: 'inspect', label: 'Kontrola', roles: ['admin', 'inspector'] },
   { id: 'permits', label: 'Karte', roles: ['admin', 'finance'] },
+  { id: 'violations', label: 'Nalozi', roles: ['admin', 'finance'] },
   { id: 'shifts', label: 'Smjene', roles: ['admin', 'finance'] },
   { id: 'pricing', label: 'Cjenovnik', roles: ['admin'] },
   { id: 'staff', label: 'Osoblje', roles: ['admin'] },
@@ -88,18 +90,19 @@ export default function App() {
         {role !== null && !allowed && (
           <>
             <h1>Nemaš pristup ovom dijelu</h1>
-            <p className="muted">Ovaj panel koriste administratori, finansije i blagajnici. Ekran za kontrolore dolazi u
-              sljedećim fazama. Ako bi trebalo da imaš pristup, obrati se administratoru.</p>
+            <p className="muted">Ovaj panel koriste administratori, finansije, blagajnici i kontrolori. Ako bi trebalo da imaš
+              pristup, obrati se administratoru.</p>
           </>
         )}
         {current === 'overview' && <Overview />}
         {current === 'payments' && <Payments />}
         {current === 'counter' && <Counter userId={session.user.id} />}
+        {current === 'inspect' && <Inspect />}
+        {current === 'violations' && <Violations isAdmin={role === 'admin'} />}
         {current === 'permits' && <Permits canCancel={role === 'admin'} />}
         {current === 'shifts' && <Shifts />}
         {current === 'pricing' && <Pricing />}
         {current === 'staff' && <Staff userId={session.user.id} />}
-        {current === 'control' && <Control />}
       </main>
     </div>
   );

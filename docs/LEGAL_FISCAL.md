@@ -20,6 +20,8 @@ Važi novi državni zakon (Sl. glasnik BiH 12/25). Ugrađeno u sistem: samo potr
 
 Nalog smije izdati samo ovlašteno lice, na osnovu propisa i odluke o iznosima. Forma naloga, polja i iznosi moraju biti **preuzeti od vlasnika**, ne izmišljeni. Prije korištenja treba potvrditi da nalog iz nove aplikacije ima istu pravnu važnost kao postojeći.
 
+Sistem čuva tablicu, zonu, vrijeme, vrstu prekršaja, iznos i kontrolora uz svaki nalog (tabela `violations`, bez direktnog pristupa klijenata, sve radnje u evidenciji). **Nalozi se ne anonimizuju pri zahtjevu za brisanje podataka** jer su službena evidencija: pravnik treba potvrditi rok čuvanja i pravni osnov. Štampani nalog je trenutno **PROBNI obrazac** (`admin/src/pages/ViolationSheet.tsx`).
+
 ## Prije stvarne upotrebe (lista)
 
 1. Računovođa potvrdio fiskalni tok.
@@ -27,3 +29,4 @@ Nalog smije izdati samo ovlašteno lice, na osnovu propisa i odluke o iznosima. 
 3. Ugovor s procesorom plaćanja.
 4. Uključena potvrda e-maila (Confirm email).
 5. Rezervne kopije baze podešene i isprobane.
+6. Zvanični obrazac prekršajnog naloga, odluka o iznosima i potvrda da nalog iz sistema ima istu pravnu važnost.

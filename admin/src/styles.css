@@ -81,3 +81,25 @@ code { background: var(--surface); padding: 1px 6px; border-radius: 6px; }
 td input, td select { min-height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border-input); background: var(--bg); color: var(--text); width: 100%; min-width: 90px; }
 td input[type='checkbox'] { width: 20px; min-width: 20px; min-height: 20px; accent-color: var(--accent); }
 .hint { font-size: 13px; color: var(--muted); }
+
+.print-overlay { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow: auto; padding: 16px; }
+.print-actions { display: flex; gap: 12px; justify-content: center; margin-bottom: 16px; }
+.print-sheet { max-width: 720px; margin: 0 auto; background: #fff; color: #111; border: 1px solid #ccc; border-radius: 8px; padding: 28px; }
+.print-sheet h1 { font-size: 24px; text-align: center; margin: 8px 0 0; }
+.sheet-number { text-align: center; font-size: 18px; font-weight: 700; margin: 4px 0 20px; font-variant-numeric: tabular-nums; }
+.sheet-draft { background: #fff3d4; color: #5c3a00; font-size: 12px; font-weight: 700; text-align: center; padding: 6px; border-radius: 6px; margin: 0; }
+.sheet-table { min-width: 0; }
+.sheet-table th { width: 38%; background: none; color: #444; text-transform: none; letter-spacing: 0; font-size: 14px; white-space: normal; }
+.sheet-table td { white-space: normal; font-size: 16px; }
+@media print {
+  body * { visibility: hidden; }
+  .print-overlay, .print-overlay * { visibility: visible; }
+  .print-overlay { position: absolute; inset: 0; padding: 0; overflow: visible; }
+  .print-actions { display: none; }
+  .print-sheet { border: 0; max-width: none; }
+}
+
+.verdict { border-radius: var(--radius); padding: 18px 20px; margin: 16px 0; font-weight: 800; font-size: 26px; border: 2px solid; }
+.verdict small { display: block; font-size: 14px; font-weight: 600; margin-top: 4px; }
+.verdict.ok { background: var(--surface-accent); border-color: var(--success); color: var(--success); }
+.verdict.no { background: var(--surface); border-color: var(--danger); color: var(--danger); }

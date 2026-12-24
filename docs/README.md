@@ -10,7 +10,8 @@ Počni ovdje. Redoslijed čitanja za nastavak rada:
 6. [`SETUP.md`](SETUP.md): postavljanje od nule, korak po korak (Windows).
 7. [`TESTING.md`](TESTING.md): kako testirati i šta test NE pokriva.
 8. [`LEGAL_FISCAL.md`](LEGAL_FISCAL.md): fiskalizacija i lični podaci, otvorena pitanja.
-9. [`reference/`](reference/README.md): istraživanje ParkON BH, lista funkcija, dizajn tokeni.
+9. [`GIT.md`](GIT.md): povezivanje s GitHubom, commit, push i automatska provjera (CI).
+10. [`reference/`](reference/README.md): istraživanje ParkON BH, lista funkcija, dizajn tokeni.
 
 Pravila za AI asistente su u [`../AGENTS.md`](../AGENTS.md).
 

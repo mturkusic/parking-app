@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.expo/
+*.log
+# Tajne: nikad na GitHub. Samo .env.example smije biti u repozitoriju.
+.env
+.env.*
+!.env.example
+# Privremeni fajlovi
+.DS_Store
+Thumbs.db
+*.zip

@@ -10,6 +10,8 @@ Opšta pravila za svaku fazu: nova migracija, testovi po ulogama, `STATUS.md` a�
 - **Faza 2:** web panel: prijava po ulozi, Pregled, Uplate, izvoz u CSV (`admin/`).
 - **Faza 3:** Blagajna (smjene, prodaja karata, zatvaranje s razlikom), Karte (pretraga, poništavanje), Smjene, Cjenovnik (zone, tarife, vrste karata), Osoblje (uloge); migracija `003`. Čeka potvrdu vlasnika na pravoj bazi.
 
+- **Faza 5 (osnova):** prekršajni nalozi: baza `004`, ekran Kontrola (ručni unos tablice, VAŽI / NE VAŽI, izdavanje, probna štampa), naplata naloga na Blagajni, pregled i poništavanje naloga, vrste prekršaja u Cjeniku. **Nije gotovo:** zvanični obrazac, skeniranje kamerom, Bluetooth štampač, online plaćanje naloga (Faza 6), fiskalni račun za nalog (Faza 4).
+
 ## Faza 4: Fiskalni most (BLOKIRANO: čeka podatke od vlasnika)
 
 Potrebno prije početka: model uređaja, način spajanja, dokumentacija protokola, potvrda Porezne uprave/računovođe (vidi `LEGAL_FISCAL.md`).
@@ -22,18 +24,11 @@ Kriteriji prihvatanja:
 3. Storno poništene karte ide kroz uređaj (ne samo oznaka u bazi).
 4. Isprobano na pravom uređaju, uz računovođu.
 
-## Faza 5: Prekršajni nalozi i kontrola
+## Faza 5 (dopuna): što ostaje
 
-Šta: tabela `violations` (jedinstven broj, tablica, zona, kontrolor, vrijeme, iznos, status `issued/paid/cancelled`, razlog), funkcije `issue_violation`, `pay_violation_counter`, `cancel_violation` (admin), te ekran za kontrolora.
-- Ekran kontrolora: unos tablice (kamera/skeniranje tek na kraju faze), prikaz "važi / ne važi", dugme "Izdaj nalog" ako ne važi, štampa (prvo PDF/ispis u pregledniku; Bluetooth štampač po modelu uređaja).
-- Plaćanje naloga na blagajni (isti tok kao karta, uz fiskalni račun) i online (Faza 6).
-- Forma naloga i iznosi kazni **dolaze od vlasnika** (prazan primjerak naloga, odluka o iznosima). Ne izmišljati polja ni iznose.
-
-Kriteriji prihvatanja:
-1. Nalog se ne može izdati za tablicu koja trenutno važi.
-2. Isti nalog se ne može platiti dvaput, ni izdati dvaput za isti prekršaj u kratkom roku (pravilo odrediti s vlasnikom).
-3. Kontrolor ne vidi lične podatke vlasnika vozila.
-4. Svaki izdat i poništen nalog je u evidenciji radnji.
+- Zamjena probnog obrasca zvaničnim (`ViolationSheet.tsx`), uz iznose i pravni tekst od vlasnika.
+- Skeniranje tablice kamerom (prepoznavanje tablica traži biblioteku ili servis; odluka o tačnosti i privatnosti prije izrade) i štampa preko Bluetooth štampača, ovisno o uređaju kontrolora.
+- Kriteriji (ispunjeni u osnovi, ponovo provjeriti na pravoj bazi): nalog se ne može izdati za važeću tablicu; isti nalog se ne može platiti dvaput; kontrolor ne vidi lične podatke; svaka radnja je u evidenciji.
 
 ## Faza 6: Pravo plaćanje i online plaćanje naloga
 

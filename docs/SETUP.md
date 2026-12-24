@@ -21,6 +21,7 @@ Za nastavak rada na računaru koji već ima projekat vidi samo odjeljak 5.
    3. `supabase/migrations/002_staff_permits.sql`
    4. `supabase/seed_permits.sql` (probne vrste karata i cijene)
    5. `supabase/migrations/003_phase3_screens.sql`
+   6. `supabase/migrations/004_violations.sql`
 4. **Authentication → Providers → Email**: za razvoj možeš isključiti "Confirm email". **Uključi ponovo prije stvarne upotrebe.**
 5. **Project Settings → API**: kopiraj **Project URL** i **anon / publishable** ključ.
    Nikad `service_role` ni `secret` ključ u aplikaciju ili panel.

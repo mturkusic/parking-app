@@ -1,6 +1,6 @@
 # STATUS: gdje je projekat stao
 
-**Ažurirano:** 23.12.2026. (Faza 3 napravljena) **Ovo je prvi fajl koji čita svako ko nastavlja rad (čovjek ili AI).**
+**Ažurirano:** 23.12.2026. (Faza 5 napravljena) **Ovo je prvi fajl koji čita svako ko nastavlja rad (čovjek ili AI).**
 Pravilo: ko god završi dio posla, ažurira ovaj fajl u istom koraku (vidi odjeljak "Kako nastaviti").
 
 ## Šta je projekat
@@ -25,37 +25,22 @@ Vlasnik projekta: Midhat Turkušić (IT inženjer, Tuzla). Piše bosanski (ijeka
 | Web panel: prijava, Pregled, Uplate | Gotovo, **radi s pravom bazom** (vlasnik potvrdio 23.12.) | ručno + test u pregledniku |
 | Baza 003 (popis osoblja, smjene, karte, evidencija promjena cjenovnika) | Gotovo, **još nije pokrenuto na pravom Supabaseu** | 137 automatskih provjera (001-003), 0 grešaka |
 | Web panel Faza 3: Blagajna, Karte, Smjene, Cjenovnik, Osoblje (uloge vide različite tabove) | Gotovo, **još nije probano s pravom bazom** | tsc, build, 30 provjera u pregledniku s lažnim Supabase odgovorima (`admin/tests/`) |
-| Web panel: kontrola tablica, nalozi, izvještaji | **Nije napravljeno** | |
-| Prekršajni nalozi (tabela, funkcije, ekran kontrolora, štampa) | **Nije napravljeno ni projektovano u bazi** | |
+| Baza 004 (prekršajni nalozi, vrste prekršaja, naplata naloga, zajednička provjera važenja) | Gotovo, **još nije pokrenuto na pravom Supabaseu** | 199 automatskih provjera (001-004), 0 grešaka |
+| Web panel Faza 5: Kontrola (provjera tablice, izdavanje naloga, štampa), Nalozi (pregled, poništavanje), naplata naloga na Blagajni, vrste prekršaja u Cjeniku | Gotovo, **još nije probano s pravom bazom** | tsc, build, 27 provjera u pregledniku s lažnim odgovorima |
+| Prekršajni nalog: **zvanični obrazac, iznosi kazni, pravni tekst** | **Nema ih.** Štampa je PROBNI obrazac; iznosi se unose u Cjeniku (nema unaprijed upisanih kazni) | čeka vlasnika |
+| Kontrola: skeniranje tablice kamerom, Bluetooth štampač | **Nije napravljeno** (samo ručni unos tablice i štampa iz preglednika) | |
+| Web panel: izvještaji | **Nije napravljeno** | |
 | Fiskalizacija (fiskalni most) | **Nije napravljeno.** Čeka model uređaja i dokumentaciju protokola | |
 | Pravo plaćanje karticom | **Nije napravljeno.** Plaćanje je simulirano (`provider = 'fake'` / `'counter'`) | |
 | Push obavijesti, reset lozinke, ikone u navigaciji | Nije napravljeno | |
 | Ime i logo (`replica-brand`) | Nije urađeno. Privremeni naziv "parking-app" / "Parking panel" | |
-| Baza 003 (popis osoblja, smjene, karte, evidencija promjena cjenovnika) | **Gotovo, radi na pravom Supabaseu** (vlasnik potvrdio 23.12.) | 137 automatskih provjera + ručno na pravoj bazi 
-| Web panel Faza 3: Blagajna, Karte, Smjene, Cjenovnik, Osoblje | **Gotovo, radi s pravom bazom** (vlasnik potvrdio 23.12.) | Kreirano vozilo i karta, pregled uplata na panelu, mjesečna karta preko blagajne, otvaranje i zatvaranje blagajne |
-| Mobilna aplikacija (`mobile/`) | **Radi na Androidu (Expo Go)** | Kreirano vozilo i karta, podaci o uplati vidljivi u admin panelu |
-
-## Trenutni presjek i SLJEDEĆI KORAK (23.12.2026.)
-
-**Faza 3 je u potpunosti završena i potvrđena na pravoj bazi.**
-
-1. **Aktivna faza — Faza 5 (Prekršajni nalozi i kontrola):**
-   - `check_plate(p_plate, p_zone_id)` već postoji u bazi (`002_staff_permits.sql`).
-   - Prvi dio (ne zavisi od forme naloga): ekran kontrolora u `admin/` koji poziva `check_plate` i prikazuje "važi / ne važi" + `valid_until`.
-   - Drugi dio (čeka podatke od vlasnika): migracija `004_violations.sql`, tabela `violations`, funkcije `issue_violation`, `pay_violation_counter`, `cancel_violation`, te ispis/PDF naloga.
-2. **Blokirana faza — Faza 4 (Fiskalni most):**
-   - Čeka: model fiskalnog uređaja, način spajanja (USB/serijski/mreža), protokol i potvrdu Porezne uprave/računovođe.
-
-**Podaci koji se čekaju od vlasnika za dovršetak Faze 5:**
-1. Polja prekršajnog naloga (prazan primjerak obrasca).
-2. Iznosi kazni (po zoni/prekršaju ili fiksni) i eventualni rok/popust.
-3. Pravilo protiv dupliranja (npr. zabrana novog naloga istoj tablici u roku od X sati / isti dan).
 
 ## Nije provjereno (ne pretpostavljaj da radi)
 
 - **PostGIS dio lokalno** nije testiran (nema ga u testnom Postgresu), ali **na pravom Supabaseu radi**: vlasnik potvrdio da se zona prikazuje, sesija plaća i uplata vidi u panelu.
 - **Brisanje naloga iz Supabase prijave** (`admin_process_deletion` briše iz `auth.users`). U testu je `auth.users` zamjena. Isprobati prvo na probnom nalogu.
-- **Ekrani Faze 3 s pravom bazom** (Blagajna, Karte, Smjene, Cjenovnik, Osoblje) i migracija 003. Provjereno samo s lažnim odgovorima i lokalnim testom baze.
+- **Ekrani Faza 3 i 5 s pravom bazom** (Blagajna, Karte, Smjene, Cjenovnik, Osoblje, Kontrola, Nalozi) i migracije 003 i 004. Provjereno samo s lažnim odgovorima i lokalnim testom baze.
+- **CI na GitHubu** (`.github/workflows/ci.yml`) još nikad nije pokrenut na GitHubu. Prvi push može pokazati sitne greške u njegovoj konfiguraciji.
 - Smjer plaćanja karticom i fiskalizacija nisu povezani: račun uvijek ostaje `not_fiscalized`.
 - `001_init.sql` je ispravljen nakon prvog pokretanja (PostGIS šema `extensions`). Na vlasnikovom **novom** Supabase projektu mora proći iz početka. Stari projekat vlasnika ima tuđe tabele i ne koristi se za parking.
 - Ništa od ovoga nije provjereno na iOS uređaju. Samo na Androidu vlasnika (Expo Go).
@@ -71,14 +56,17 @@ Vlasnik projekta: Midhat Turkušić (IT inženjer, Tuzla). Piše bosanski (ijeka
 
 ## SLJEDEĆI KORAK (ovdje nastavi)
 
-1. **Vlasnik:** pokrenuti `003_phase3_screens.sql` u Supabaseu, pa isprobati Blagajnu (dodijeliti sebi ili probnom nalogu ulogu blagajnika) i ostale ekrane. Javiti šta ne radi.
-2. **Faza 5: prekršajni nalozi i kontrola** (vidi `ROADMAP.md`). Treba prazan primjerak naloga i iznosi kazni od vlasnika. Ekran kontrolora i `check_plate` mogu početi i prije toga.
-3. **Faza 4: fiskalni most** čeka od vlasnika: model uređaja, način spajanja, dokumentacija protokola.
+1. **Vlasnik:** pokrenuti `003_phase3_screens.sql` i `004_violations.sql` u Supabaseu (redom), pa isprobati: Blagajna, Kontrola, Nalozi. Za Kontrolu treba ulogu Kontrolor (tab Osoblje) i bar jednu vrstu prekršaja (Cjenovnik). Prvi `git push` (vidi `docs/GIT.md`) i provjera da CI prolazi.
+2. **Faza 4: fiskalni most** čeka od vlasnika: model uređaja, način spajanja, dokumentacija protokola.
+3. **Faza 6: pravo plaćanje i online plaćanje naloga** čeka izbor procesora plaćanja.
+4. **Prekršajni nalog:** kad vlasnik pošalje zvanični obrazac i iznose, zamijeniti probni obrazac u `admin/src/pages/ViolationSheet.tsx` i unijeti iznose u Cjeniku.
 
-Čekaju se od vlasnika (ne blokiraju Fazu 5 osim iznosa i forme naloga):
+Čekaju se od vlasnika:
 1. Tačan model fiskalnog uređaja, način spajanja (USB, serijski, mreža) i dokumentacija protokola.
-2. Prazan primjerak prekršajnog naloga i iznosi kazni.
+2. Prazan primjerak prekršajnog naloga i iznosi kazni (potvrđeni od nadležnog).
 3. Potvrda Porezne uprave ili računovođe da se uređaj smije koristiti s novim softverom.
+4. Izbor procesora plaćanja.
+5. Pravilo za duple naloge: sada je zadano 60 minuta za istu tablicu i zonu (vidi `DECISIONS.md`, odluka 20).
 
 ## Kako nastaviti (za čovjeka ili AI)
 
