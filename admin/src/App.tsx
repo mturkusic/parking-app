@@ -13,11 +13,12 @@ import Staff from './pages/Staff';
 import Inspect from './pages/Inspect';
 import Violations from './pages/Violations';
 import { watchTables } from './lib/stackTables';
+import Reports from './pages/Reports';
 
 // Stabilna funkcija: kad se <main> pojavi, tabele dobijaju oznake kolona za prikaz na telefonu.
 const mainRef = (el: HTMLElement | null) => (el ? watchTables(el) : undefined);
 
-type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'staff';
+type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'staff' | 'reports';
 
 type Perm = {
   module: string;
@@ -36,6 +37,7 @@ const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'shifts', label: 'Smjene', roles: ['admin', 'finance'] },
   { id: 'pricing', label: 'Zone i cjenovnik', roles: ['admin'] },
   { id: 'staff', label: 'Osoblje', roles: ['admin'] },
+  { id: 'reports', label: 'Izvještaji', roles: ['admin', 'finance'] },
 ];
 
 export default function App() {
@@ -161,6 +163,7 @@ export default function App() {
           {current === 'shifts' && <Shifts />}
           {current === 'pricing' && <Pricing />}
           {current === 'staff' && <Staff userId={session.user.id} />}
+          {current === 'reports' && <Reports />}
         </main>
       </div>
     </div>
