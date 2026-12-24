@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { errorText } from '../lib/errors';
 import { ROLE_LABEL, dateTime } from '../lib/format';
 
-type StaffRow = { id: string; email: string; role: string; created_at: string };
+type StaffRow = {
+  id: string;
+  email: string;
+  role: string;
+  created_at: string;
+  full_name: string | null;
+  username: string | null;
+};
 type Found = { id: string; email: string; role: string };
 type PermRow = { module: string; can_view: boolean; can_edit: boolean; can_delete: boolean };
 
@@ -19,16 +26,24 @@ const MODULES: { key: string; label: string }[] = [
   { key: 'shifts', label: 'Smjene' },
   { key: 'pricing', label: 'Zone i cjenovnik' },
   { key: 'staff', label: 'Osoblje' },
+  { key: 'reports', label: 'Izvještaji' },
 ];
 
 export default function Staff({ userId }: { userId: string }) {
   const [list, setList] = useState<StaffRow[]>([]);
+  const [filterText, setFilterText] = useState('');
   const [email, setEmail] = useState('');
   const [found, setFound] = useState<Found | null>(null);
   const [role, setRole] = useState('cashier');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Modal za uređivanje imena, prezimena i korisničkog imena
+  const [editUser, setEditUser] = useState<StaffRow | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   // Modal za dinamička prava pristupa
   const [permUser, setPermUser] = useState<StaffRow | null>(null);
@@ -42,6 +57,20 @@ export default function Staff({ userId }: { userId: string }) {
     else setList((data as StaffRow[]) ?? []);
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  const filteredList = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((s) => {
+      const roleLabel = (ROLE_LABEL[s.role] ?? s.role).toLowerCase();
+      return (
+        (s.full_name ?? '').toLowerCase().includes(q) ||
+        (s.username ?? '').toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        roleLabel.includes(q)
+      );
+    });
+  }, [list, filterText]);
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
@@ -70,6 +99,33 @@ export default function Staff({ userId }: { userId: string }) {
     load();
   }
 
+  function openEdit(s: StaffRow) {
+    setError(null);
+    setEditUser(s);
+    setEditFullName(s.full_name ?? '');
+    setEditUsername(s.username ?? '');
+  }
+
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editUser) return;
+    setSavingProfile(true);
+    setError(null);
+    const { error: err } = await supabase.rpc('admin_update_profile', {
+      p_user_id: editUser.id,
+      p_full_name: editFullName,
+      p_username: editUsername,
+    });
+    setSavingProfile(false);
+    if (err) {
+      setError(errorText(err, 'Greška pri čuvanju podataka profila.'));
+      return;
+    }
+    setNotice(`Podaci za ${editUser.email} su uspješno sačuvani.`);
+    setEditUser(null);
+    load();
+  }
+
   function defaultPermsForRole(r: string) {
     const map: Record<string, { can_view: boolean; can_edit: boolean; can_delete: boolean }> = {};
     for (const m of MODULES) {
@@ -77,7 +133,7 @@ export default function Staff({ userId }: { userId: string }) {
         map[m.key] = { can_view: true, can_edit: true, can_delete: true };
       } else if (r === 'finance') {
         map[m.key] = {
-          can_view: ['overview', 'permits', 'payments', 'violations', 'shifts'].includes(m.key),
+          can_view: ['overview', 'permits', 'payments', 'violations', 'shifts', 'reports'].includes(m.key),
           can_edit: false,
           can_delete: false,
         };
@@ -128,11 +184,9 @@ export default function Staff({ userId }: { userId: string }) {
     setPerms((prev) => {
       const cur = prev[modKey] ?? { can_view: false, can_edit: false, can_delete: false };
       const next = { ...cur, [field]: !cur[field] };
-      // Ako uključuje uređivanje ili brisanje, automatski uključi i pregled
       if ((field === 'can_edit' || field === 'can_delete') && next[field]) {
         next.can_view = true;
       }
-      // Ako isključuje pregled, automatski isključi uređivanje i brisanje
       if (field === 'can_view' && !next.can_view) {
         next.can_edit = false;
         next.can_delete = false;
@@ -172,7 +226,7 @@ export default function Staff({ userId }: { userId: string }) {
     <>
       <h1>Osoblje i prava pristupa</h1>
       <p className="muted">
-        Osoba se prvo registruje u aplikaciji, pa joj ovdje dodijeliš ulogu i po potrebi prilagodiš tačna prava po modulima.
+        Osoba se prvo registruje u aplikaciji, pa joj ovdje dodijeliš ulogu, upišeš ime i prezime / korisničko ime i prilagodiš prava po modulima.
       </p>
 
       <form className="panel" onSubmit={search}>
@@ -204,11 +258,22 @@ export default function Staff({ userId }: { userId: string }) {
       {error && <div className="error" role="alert">{error}</div>}
       {notice && <div className="success" role="status">{notice}</div>}
 
-      <h2>Trenutno osoblje</h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 20, marginBottom: 8 }}>
+        <h2 style={{ margin: 0 }}>Trenutno osoblje ({filteredList.length})</h2>
+        <input
+          value={filterText}
+          onChange={(e) => setFilterText(e.target.value)}
+          placeholder="Pretraga (ime, e-mail, uloga)…"
+          style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1', minWidth: 220 }}
+        />
+      </div>
+
       <div className="tablewrap">
         <table>
           <thead>
             <tr>
+              <th>Ime i prezime</th>
+              <th>Korisničko ime</th>
               <th>E-mail</th>
               <th>Uloga</th>
               <th>Nalog napravljen</th>
@@ -216,22 +281,80 @@ export default function Staff({ userId }: { userId: string }) {
             </tr>
           </thead>
           <tbody>
-            {list.map((s) => (
-              <tr key={s.id}>
-                <td>{s.email}{s.id === userId ? ' (ti)' : ''}</td>
-                <td><span className="badge">{ROLE_LABEL[s.role] ?? s.role}</span></td>
-                <td>{dateTime(s.created_at)}</td>
-                <td>
-                  <button className="btn small" type="button" onClick={() => openPerms(s)}>
-                    Prava pristupa
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {filteredList.length === 0 ? (
+              <tr><td colSpan={6} className="muted">Nema rezultata za ovu pretragu.</td></tr>
+            ) : (
+              filteredList.map((s) => (
+                <tr key={s.id}>
+                  <td><strong>{s.full_name || '—'}</strong>{s.id === userId ? ' (ti)' : ''}</td>
+                  <td>{s.username ? <code>{s.username}</code> : '—'}</td>
+                  <td>{s.email}</td>
+                  <td><span className="badge">{ROLE_LABEL[s.role] ?? s.role}</span></td>
+                  <td>{dateTime(s.created_at)}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button className="btn small" type="button" onClick={() => openEdit(s)}>
+                        Uredi
+                      </button>
+                      <button className="btn small" type="button" onClick={() => openPerms(s)}>
+                        Prava pristupa
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
 
+      {/* Modal za uređivanje imena, prezimena i korisničkog imena */}
+      {editUser && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 50,
+          }}
+        >
+          <form
+            onSubmit={saveProfile}
+            style={{
+              background: '#fff', borderRadius: 10, padding: 20, width: '100%', maxWidth: 420,
+              boxShadow: '0 20px 50px rgba(0,0,0,0.2)', display: 'grid', gap: 12,
+            }}
+          >
+            <div>
+              <h2 style={{ margin: 0 }}>Uredi profil</h2>
+              <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{editUser.email}</div>
+            </div>
+
+            <label className="field">Ime i prezime
+              <input
+                value={editFullName}
+                onChange={(e) => setEditFullName(e.target.value)}
+                placeholder="npr. Midhat Turkušić"
+              />
+            </label>
+
+            <label className="field">Korisničko ime (za prijavu)
+              <input
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+                placeholder="npr. midhat.t"
+              />
+            </label>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+              <button className="btn small" type="button" onClick={() => setEditUser(null)}>Odustani</button>
+              <button className="btn primary" type="submit" disabled={savingProfile}>
+                {savingProfile ? 'Čuvam…' : 'Sačuvaj'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal za prava pristupa */}
       {permUser && (
         <div
           style={{
@@ -247,7 +370,7 @@ export default function Staff({ userId }: { userId: string }) {
             }}
           >
             <div>
-              <h2 style={{ margin: 0 }}>Prava pristupa: {permUser.email}</h2>
+              <h2 style={{ margin: 0 }}>Prava pristupa: {permUser.full_name || permUser.email}</h2>
               <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
                 Osnovna uloga: <strong>{ROLE_LABEL[permUser.role] ?? permUser.role}</strong>
               </div>

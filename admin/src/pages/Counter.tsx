@@ -16,6 +16,7 @@ type Sale = {
   status: string;
   kind: string;
   permit: { plate: string; permit_type: { name: string } | null } | null;
+  violation: { plate: string; number: string } | null;
 };
 type CloseResult = { expected_cents: number; counted_cents: number; difference_cents: number };
 
@@ -230,7 +231,7 @@ export default function Counter({ userId }: { userId: string }) {
           .order('name'),
         supabase
           .from('payments')
-          .select('id, created_at, amount_cents, currency, method, receipt_number, status, kind, permit:permits(plate, permit_type:permit_types(name))')
+          .select('id, created_at, amount_cents, currency, method, receipt_number, status, kind, permit:permits(plate, permit_type:permit_types(name)), violation:violations(plate, number)')
           .eq('shift_id', s.id)
           .order('created_at', { ascending: false }),
       ]);
@@ -537,8 +538,9 @@ function SalesSection({ sales }: { sales: Sale[] }) {
     const q = search.trim().toLowerCase();
     if (!q) return sales;
     return sales.filter((s) =>
-      (s.permit?.plate ?? '').toLowerCase().includes(q) ||
+      (s.permit?.plate ?? s.violation?.plate ?? '').toLowerCase().includes(q) ||
       (s.receipt_number ?? '').toLowerCase().includes(q) ||
+      (s.violation?.number ?? '').toLowerCase().includes(q) ||
       (s.permit?.permit_type?.name ?? '').toLowerCase().includes(q),
     );
   }, [sales, search]);
@@ -547,8 +549,10 @@ function SalesSection({ sales }: { sales: Sale[] }) {
     const head = ['Vrijeme', 'Tablica', 'Usluga / Karta', 'Način', 'Iznos KM', 'Račun', 'Status'];
     const body = filtered.map((s) => [
       dateTime(s.created_at),
-      s.permit?.plate ?? '',
-      s.kind === 'violation' ? 'Prekršajni nalog' : s.permit?.permit_type?.name ?? '',
+      s.permit?.plate ?? s.violation?.plate ?? '',
+      s.kind === 'violation'
+        ? `Prekršajni nalog${s.violation?.number ? ` (${s.violation.number})` : ''}`
+        : s.permit?.permit_type?.name ?? '',
       s.method ? METHOD_LABEL[s.method] ?? s.method : '',
       (s.amount_cents / 100).toFixed(2).replace('.', ','),
       s.receipt_number ?? '',
@@ -565,7 +569,7 @@ function SalesSection({ sales }: { sales: Sale[] }) {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Pretraga (tablica / račun)…"
+            placeholder="Pretraga (tablica / račun / nalog)…"
             style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
           />
           <button className="btn small" type="button" onClick={exportCsv} disabled={filtered.length === 0}>
@@ -583,7 +587,7 @@ function SalesSection({ sales }: { sales: Sale[] }) {
               <tr>
                 <th>Vrijeme</th>
                 <th>Tablica</th>
-                <th>Karta</th>
+                <th>Karta / Nalog</th>
                 <th>Način</th>
                 <th className="num">Iznos</th>
                 <th>Račun</th>
@@ -591,34 +595,43 @@ function SalesSection({ sales }: { sales: Sale[] }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((s) => (
-                <tr key={s.id}>
-                  <td>{dateTime(s.created_at)}</td>
-                  <td><strong>{s.permit?.plate ?? '—'}</strong></td>
-                  <td>{s.kind === 'violation' ? 'Prekršajni nalog' : s.permit?.permit_type?.name ?? '—'}</td>
-                  <td>{s.method ? METHOD_LABEL[s.method] ?? s.method : '—'}</td>
-                  <td className="num">{money(s.amount_cents, s.currency)}</td>
-                  <td>{s.receipt_number ?? '—'}</td>
-                  <td>
-                    <button
-                      className="btn small"
-                      type="button"
-                      onClick={() =>
-                        printReceipt(s.kind === 'violation' ? 'Potvrda o naplati naloga' : 'Potvrda o prodaji karte', [
-                          ['Račun', s.receipt_number ?? '—'],
-                          ['Tablica', s.permit?.plate ?? '—'],
-                          ['Usluga', s.kind === 'violation' ? 'Prekršajni nalog' : s.permit?.permit_type?.name ?? '—'],
-                          ['Način plaćanja', s.method ? METHOD_LABEL[s.method] ?? s.method : '—'],
-                          ['Iznos', money(s.amount_cents, s.currency)],
-                          ['Vrijeme', dateTime(s.created_at)],
-                        ])
-                      }
-                    >
-                      Štampaj
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {filtered.map((s) => {
+                const plate = s.permit?.plate ?? s.violation?.plate ?? '—';
+                const serviceLabel =
+                  s.kind === 'violation'
+                    ? `Prekršajni nalog${s.violation?.number ? ` (${s.violation.number})` : ''}`
+                    : s.permit?.permit_type?.name ?? '—';
+
+                return (
+                  <tr key={s.id}>
+                    <td>{dateTime(s.created_at)}</td>
+                    <td><strong>{plate}</strong></td>
+                    <td>{serviceLabel}</td>
+                    <td>{s.method ? METHOD_LABEL[s.method] ?? s.method : '—'}</td>
+                    <td className="num">{money(s.amount_cents, s.currency)}</td>
+                    <td>{s.receipt_number ?? '—'}</td>
+                    <td>
+                      <button
+                        className="btn small"
+                        type="button"
+                        onClick={() =>
+                          printReceipt(s.kind === 'violation' ? 'Potvrda o naplati naloga' : 'Potvrda o prodaji karte', [
+                            ['Račun', s.receipt_number ?? '—'],
+                            ...(s.violation?.number ? [['Broj naloga', s.violation.number] as [string, string]] : []),
+                            ['Tablica', plate],
+                            ['Usluga', serviceLabel],
+                            ['Način plaćanja', s.method ? METHOD_LABEL[s.method] ?? s.method : '—'],
+                            ['Iznos', money(s.amount_cents, s.currency)],
+                            ['Vrijeme', dateTime(s.created_at)],
+                          ])
+                        }
+                      >
+                        Štampaj
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
