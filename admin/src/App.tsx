@@ -18,14 +18,15 @@ import { watchTables } from './lib/stackTables';
 const mainRef = (el: HTMLElement | null) => (el ? watchTables(el) : undefined);
 
 type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'staff';
+
 // Koje uloge vide koji tab. Prava ipak provodi baza, ovo je samo meni.
 const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'overview', label: 'Pregled', roles: ['admin', 'finance'] },
+  { id: 'permits', label: 'Dugoročne karte', roles: ['admin', 'finance'] },
   { id: 'payments', label: 'Novčane transakcije', roles: ['admin', 'finance'] },
+  { id: 'violations', label: 'Prekršajni nalozi', roles: ['admin', 'finance'] },
   { id: 'counter', label: 'Blagajna', roles: ['admin', 'cashier'] },
   { id: 'inspect', label: 'Kontrola', roles: ['admin', 'inspector'] },
-  { id: 'permits', label: 'Dugoročne karte', roles: ['admin', 'finance'] },
-  { id: 'violations', label: 'Prekršajni nalozi', roles: ['admin', 'finance'] },
   { id: 'shifts', label: 'Smjene', roles: ['admin', 'finance'] },
   { id: 'pricing', label: 'Zone i cjenovnik', roles: ['admin'] },
   { id: 'staff', label: 'Osoblje', roles: ['admin'] },
@@ -74,40 +75,59 @@ export default function App() {
   return (
     <div className="shell">
       <div className="banner">Probni način: plaćanja su simulirana, a fiskalizacija još nije povezana.</div>
-      <header className="topbar">
-        <span className="brand">Parking panel</span>
-        {allowed && (
-          <nav className="nav" aria-label="Glavna navigacija">
-            {tabs.map((t) => (
-              <button key={t.id} aria-current={current === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>{t.label}</button>
-            ))}
-          </nav>
-        )}
-        <span className="who">
-          <span className="who-text">{session.user.email}{role ? ` · ${ROLE_LABEL[role] ?? role}` : ''}</span>
-          <button className="btn small" onClick={() => supabase.auth.signOut()}>Odjava</button>
-        </span>
-      </header>
-      <main className="page" ref={mainRef}>
-        {roleError && <div className="error" role="alert">{roleError}</div>}
-        {role === null && !roleError && <p className="muted">Učitavanje…</p>}
-        {role !== null && !allowed && (
-          <>
-            <h1>Nemaš pristup ovom dijelu</h1>
-            <p className="muted">Ovaj panel koriste administratori, finansije, blagajnici i kontrolori. Ako bi trebalo da imaš
-              pristup, obrati se administratoru.</p>
-          </>
-        )}
-        {current === 'overview' && <Overview />}
-        {current === 'payments' && <Payments />}
-        {current === 'counter' && <Counter userId={session.user.id} />}
-        {current === 'inspect' && <Inspect />}
-        {current === 'violations' && <Violations isAdmin={role === 'admin'} />}
-        {current === 'permits' && <Permits canCancel={role === 'admin'} />}
-        {current === 'shifts' && <Shifts />}
-        {current === 'pricing' && <Pricing />}
-        {current === 'staff' && <Staff userId={session.user.id} />}
-      </main>
+      <div className="layout">
+        <aside className="sidebar" aria-label="Bočni izbornik">
+          <div className="sidebar-brand">
+            <span className="brand">Upravljačka ploča</span>
+            <small className="brand-sub">JKP Saobraćaj i komunikacije</small>
+          </div>
+          {allowed && (
+            <nav className="nav" aria-label="Glavna navigacija">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  aria-current={current === t.id ? 'page' : undefined}
+                  onClick={() => setTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+          )}
+          <div className="sidebar-foot">
+            <button className="btn small logout-btn" onClick={() => supabase.auth.signOut()}>
+              Odjava
+            </button>
+            <div className="who-text" title={session.user.email}>
+              {session.user.email}
+            </div>
+            {role && (
+              <div className="who-role">{ROLE_LABEL[role] ?? role}</div>
+            )}
+          </div>
+        </aside>
+
+        <main className="page" ref={mainRef}>
+          {roleError && <div className="error" role="alert">{roleError}</div>}
+          {role === null && !roleError && <p className="muted">Učitavanje…</p>}
+          {role !== null && !allowed && (
+            <>
+              <h1>Nemaš pristup ovom dijelu</h1>
+              <p className="muted">Ovaj panel koriste administratori, finansije, blagajnici i kontrolori. Ako bi trebalo da imaš
+                pristup, obrati se administratoru.</p>
+            </>
+          )}
+          {current === 'overview' && <Overview />}
+          {current === 'payments' && <Payments />}
+          {current === 'counter' && <Counter userId={session.user.id} />}
+          {current === 'inspect' && <Inspect />}
+          {current === 'violations' && <Violations isAdmin={role === 'admin'} />}
+          {current === 'permits' && <Permits canCancel={role === 'admin'} />}
+          {current === 'shifts' && <Shifts />}
+          {current === 'pricing' && <Pricing />}
+          {current === 'staff' && <Staff userId={session.user.id} />}
+        </main>
+      </div>
     </div>
   );
 }
