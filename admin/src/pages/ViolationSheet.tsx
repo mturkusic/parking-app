@@ -5,13 +5,22 @@ import { dateTime, money } from '../lib/format';
 import { VIOLATION_STATUS } from '../lib/violation';
 
 type Sheet = {
-  number: string; plate: string; city: string; zone_code: string; zone_name: string; type_name: string;
-  amount_cents: number; currency: string; note: string | null; issued_at: string; inspector_email: string | null; status: string;
+  number: string;
+  plate: string;
+  city: string;
+  zone_code: string;
+  zone_name: string;
+  type_name: string;
+  amount_cents: number;
+  currency: string;
+  note: string | null;
+  issued_at: string;
+  inspector_email: string | null;
+  status: string;
 };
 
 /**
- * Prikaz i štampa naloga. OBRAZAC JE PROBNI: stvarna forma, pravni osnov i tekst dolaze od naručioca
- * (vidi docs/LEGAL_FISCAL.md). Ovdje su samo podaci koje sistem stvarno čuva.
+ * Prikaz i štampa prekršajnog naloga u formatu 80mm termalnog (fiskalnog) računa.
  */
 export default function ViolationSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const [d, setD] = useState<Sheet | null>(null);
@@ -25,33 +34,144 @@ export default function ViolationSheet({ id, onClose }: { id: string; onClose: (
     });
   }, [id]);
 
+  const numericAmount = d ? d.amount_cents / 100 : 0;
+  const baseNet = numericAmount > 0 ? numericAmount / 1.17 : 0;
+  const vat = numericAmount > 0 ? numericAmount - baseNet : 0;
+  const fmt = (n: number) => `${n.toFixed(2).replace('.', ',')} KM`;
+
   return (
     <div className="print-overlay" role="dialog" aria-modal="true" aria-label="Prekršajni nalog">
+      <style>{`
+        .receipt-paper {
+          font-family: "Courier New", Courier, monospace;
+          width: 100%;
+          max-width: 300px;
+          margin: 0 auto;
+          background: #fff;
+          color: #000;
+          padding: 14px 12px 18px;
+          font-size: 12px;
+          line-height: 1.35;
+          box-sizing: border-box;
+          box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
+        }
+        .receipt-paper * { box-sizing: border-box; }
+        .receipt-center { text-align: center; }
+        .receipt-bold { font-weight: 700; }
+        .receipt-upper { text-transform: uppercase; }
+        .receipt-sep {
+          border: none;
+          border-top: 1px dashed #000;
+          margin: 7px 0;
+        }
+        .receipt-sep-double {
+          border: none;
+          border-top: 2px solid #000;
+          margin: 7px 0;
+        }
+        .receipt-row {
+          display: flex;
+          justify-content: space-between;
+          gap: 8px;
+          margin: 2px 0;
+        }
+        .receipt-row span:last-child { text-align: right; }
+        .receipt-total {
+          font-size: 15px;
+          font-weight: 700;
+          margin: 4px 0;
+        }
+        .receipt-small { font-size: 10.5px; }
+        .receipt-demo-box {
+          margin-top: 10px;
+          padding: 5px;
+          border: 1px dashed #000;
+          text-align: center;
+          font-size: 10.5px;
+          font-weight: 700;
+        }
+        @media print {
+          .print-overlay {
+            position: static !important;
+            background: #fff !important;
+            padding: 0 !important;
+          }
+          .print-actions { display: none !important; }
+          .print-sheet {
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            background: none !important;
+          }
+          .receipt-paper {
+            max-width: 100%;
+            box-shadow: none;
+            padding: 4px 2px;
+          }
+        }
+      `}</style>
+
       <div className="print-actions">
         <button className="btn primary" onClick={() => window.print()} disabled={!d}>Štampaj</button>
         <button className="btn" onClick={onClose}>Zatvori</button>
       </div>
-      <div className="print-sheet">
+
+      <div className="print-sheet" style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0 }}>
         {error && <div className="error" role="alert">{error}</div>}
         {!d && !error && <p className="muted">Učitavanje…</p>}
         {d && (
-          <>
-            <p className="sheet-draft">PROBNI OBRAZAC. Forma i pravni tekst naloga dolaze od naručioca.</p>
-            <h1>Prekršajni nalog</h1>
-            <p className="sheet-number">{d.number}</p>
-            <table className="sheet-table">
-              <tbody>
-                <tr><th>Tablica</th><td><strong>{d.plate}</strong></td></tr>
-                <tr><th>Mjesto</th><td>{d.city}, zona {d.zone_code} ({d.zone_name})</td></tr>
-                <tr><th>Datum i vrijeme</th><td>{dateTime(d.issued_at)}</td></tr>
-                <tr><th>Prekršaj</th><td>{d.type_name}</td></tr>
-                <tr><th>Iznos</th><td><strong>{money(d.amount_cents, d.currency)}</strong></td></tr>
-                <tr><th>Napomena</th><td>{d.note ?? '—'}</td></tr>
-                <tr><th>Izdao (kontrolor)</th><td>{d.inspector_email ?? '—'}</td></tr>
-                <tr><th>Status</th><td>{VIOLATION_STATUS[d.status] ?? d.status}</td></tr>
-              </tbody>
-            </table>
-          </>
+          <div className="receipt-paper">
+            <div className="receipt-center receipt-bold">JKP „SAOBRAĆAJ I KOMUNIKACIJE-TUZLA“</div>
+            <div className="receipt-center">d.o.o. Tuzla</div>
+            <div className="receipt-center receipt-small">Tuzla, Bosna i Hercegovina</div>
+            <div className="receipt-center receipt-small">Kontrola — Služba naplate parkinga</div>
+
+            <hr className="receipt-sep" />
+            <div className="receipt-center receipt-bold receipt-upper">PREKRŠAJNI NALOG (PROBNI)</div>
+            <div className="receipt-center receipt-small">Nalog br: {d.number}</div>
+            <hr className="receipt-sep" />
+
+            <div className="receipt-row"><span>Datum/vrijeme:</span><span>{dateTime(d.issued_at)}</span></div>
+            <div className="receipt-row"><span>Broj naloga:</span><span className="receipt-bold">{d.number}</span></div>
+            <div className="receipt-row"><span>Tablica:</span><span className="receipt-bold">{d.plate}</span></div>
+            <div className="receipt-row"><span>Mjesto:</span><span>{d.city}, zona {d.zone_code} ({d.zone_name})</span></div>
+            <div className="receipt-row"><span>Status:</span><span>{VIOLATION_STATUS[d.status] ?? d.status}</span></div>
+            <div className="receipt-row"><span>Kontrolor:</span><span>{d.inspector_email ?? '—'}</span></div>
+            {d.note && (
+              <div className="receipt-row"><span>Napomena:</span><span>{d.note}</span></div>
+            )}
+
+            <hr className="receipt-sep" />
+            <div className="receipt-bold">{d.type_name}</div>
+            <div className="receipt-row">
+              <span>1,00 x {money(d.amount_cents, d.currency)}</span>
+              <span className="receipt-bold">{money(d.amount_cents, d.currency)} E</span>
+            </div>
+            <hr className="receipt-sep" />
+
+            {numericAmount > 0 && (
+              <>
+                <div className="receipt-row receipt-small"><span>OSNOVICA (E 17%):</span><span>{fmt(baseNet)}</span></div>
+                <div className="receipt-row receipt-small"><span>PDV (E 17%):</span><span>{fmt(vat)}</span></div>
+                <hr className="receipt-sep" />
+              </>
+            )}
+
+            <div className="receipt-row receipt-total">
+              <span>UKUPNO:</span>
+              <span>{money(d.amount_cents, d.currency)}</span>
+            </div>
+
+            <hr className="receipt-sep-double" />
+            <div className="receipt-center receipt-small">IBFM: PROBNI-000000</div>
+            <div className="receipt-center receipt-small">BF: {d.number}</div>
+            <div className="receipt-center receipt-small" style={{ marginTop: 6 }}>HVALA NA RAZUMIJEVANJU!</div>
+
+            <div className="receipt-demo-box">
+              NEFISKALIZIRANI PROBNI ISPIS<br />
+              Forma i pravni tekst dolaze od naručioca.
+            </div>
+          </div>
         )}
       </div>
     </div>
