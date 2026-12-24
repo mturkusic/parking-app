@@ -25,6 +25,8 @@ Vlasnik projekta: Midhat Turkušić (IT inženjer, Tuzla). Piše bosanski (ijeka
 | Web panel: prijava, Pregled, Uplate | Gotovo, **radi s pravom bazom** (vlasnik potvrdio 23.12.) | ručno + test u pregledniku |
 | Baza 003 (popis osoblja, smjene, karte, evidencija promjena cjenovnika) | Gotovo, **još nije pokrenuto na pravom Supabaseu** | 137 automatskih provjera (001-003), 0 grešaka |
 | Web panel Faza 3: Blagajna, Karte, Smjene, Cjenovnik, Osoblje (uloge vide različite tabove) | Gotovo, **još nije probano s pravom bazom** | tsc, build, 30 provjera u pregledniku s lažnim Supabase odgovorima (`admin/tests/`) |
+| Baza 005 (admin mijenja oznaku i grad zone) | Gotovo, **još nije pokrenuto na pravom Supabaseu** | 18 novih provjera, ukupno 217 (001-005), 0 grešaka |
+| Panel na telefonu (meni koji se prevlači, tabele kao kartice) | Gotovo, provjereno u preglednikom s lažnim odgovorima (390 px) | `phase6_ui_test.cjs` 9/9; stvarni telefon još nije probano |
 | Baza 004 (prekršajni nalozi, vrste prekršaja, naplata naloga, zajednička provjera važenja) | Gotovo, **još nije pokrenuto na pravom Supabaseu** | 199 automatskih provjera (001-004), 0 grešaka |
 | Web panel Faza 5: Kontrola (provjera tablice, izdavanje naloga, štampa), Nalozi (pregled, poništavanje), naplata naloga na Blagajni, vrste prekršaja u Cjeniku | Gotovo, **još nije probano s pravom bazom** | tsc, build, 27 provjera u pregledniku s lažnim odgovorima |
 | Prekršajni nalog: **zvanični obrazac, iznosi kazni, pravni tekst** | **Nema ih.** Štampa je PROBNI obrazac; iznosi se unose u Cjeniku (nema unaprijed upisanih kazni) | čeka vlasnika |
@@ -56,7 +58,7 @@ Vlasnik projekta: Midhat Turkušić (IT inženjer, Tuzla). Piše bosanski (ijeka
 
 ## SLJEDEĆI KORAK (ovdje nastavi)
 
-1. **Vlasnik:** pokrenuti `003_phase3_screens.sql` i `004_violations.sql` u Supabaseu (redom), pa isprobati: Blagajna, Kontrola, Nalozi. Za Kontrolu treba ulogu Kontrolor (tab Osoblje) i bar jednu vrstu prekršaja (Cjenovnik). Prvi `git push` (vidi `docs/GIT.md`) i provjera da CI prolazi.
+1. **Vlasnik:** pokrenuti `003_phase3_screens.sql`, `004_violations.sql` i `005_zone_edit.sql` u Supabaseu (redom), pa isprobati: Blagajna, Kontrola, Nalozi. Za Kontrolu treba ulogu Kontrolor (tab Osoblje) i bar jednu vrstu prekršaja (Cjenovnik). Prvi `git push` (vidi `docs/GIT.md`) i provjera da CI prolazi.
 2. **Faza 4: fiskalni most** čeka od vlasnika: model uređaja, način spajanja, dokumentacija protokola.
 3. **Faza 6: pravo plaćanje i online plaćanje naloga** čeka izbor procesora plaćanja.
 4. **Prekršajni nalog:** kad vlasnik pošalje zvanični obrazac i iznose, zamijeniti probni obrazac u `admin/src/pages/ViolationSheet.tsx` i unijeti iznose u Cjeniku.

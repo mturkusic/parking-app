@@ -1,7 +1,7 @@
 # Baza podataka
 
 Izvor istine su migracije u `supabase/migrations/`. Ovaj dokument je mapa, ne zamjena za kod.
-Redoslijed: `001_init.sql` → `seed.sql` → `002_staff_permits.sql` → `seed_permits.sql` → `003_phase3_screens.sql` → `004_violations.sql` → `first_admin.sql`.
+Redoslijed: `001_init.sql` → `seed.sql` → `002_staff_permits.sql` → `seed_permits.sql` → `003_phase3_screens.sql` → `004_violations.sql` → `005_zone_edit.sql` → `first_admin.sql`.
 Prije 001: u Supabaseu uključiti ekstenzije `postgis` i `btree_gist`.
 
 ## Tabele

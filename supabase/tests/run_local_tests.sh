@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lokalni test baze na privremenom Postgresu (Linux, macOS ili Windows preko WSL).
-# Pokreće 001 + seed + 002 + seed_permits + 003 + 004, pa phase1, phase3 i phase5 testove. Ništa ne dira u tvoj Supabase.
+# Pokreće 001 + seed + 002 + seed_permits + 003 + 004 + 005, pa phase1, phase3, phase5 i phase6 testove. Ništa ne dira u tvoj Supabase.
 # Potrebno: instaliran PostgreSQL 15+ (server i contrib). Ako initdb nije na PATH-u: PGBIN=/putanja/do/bin
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SUP=$HERE/..
@@ -23,7 +23,8 @@ $PSQL -f "$SUP/migrations/002_staff_permits.sql"
 $PSQL -f "$SUP/seed_permits.sql"
 $PSQL -f "$SUP/migrations/003_phase3_screens.sql"
 $PSQL -f "$SUP/migrations/004_violations.sql"
-(psql -h "$WORK" -p $PORT -U postgres -f "$HERE/phase1_test.sql" 2>&1; psql -h "$WORK" -p $PORT -U postgres -f "$HERE/phase3_test.sql" 2>&1; psql -h "$WORK" -p $PORT -U postgres -f "$HERE/phase5_test.sql" 2>&1) \
+$PSQL -f "$SUP/migrations/005_zone_edit.sql"
+(psql -h "$WORK" -p $PORT -U postgres -f "$HERE/phase1_test.sql" 2>&1; psql -h "$WORK" -p $PORT -U postgres -f "$HERE/phase3_test.sql" 2>&1; psql -h "$WORK" -p $PORT -U postgres -f "$HERE/phase5_test.sql" 2>&1; psql -h "$WORK" -p $PORT -U postgres -f "$HERE/phase6_test.sql" 2>&1) \
   | grep -E "PASS|FAIL|ERROR|^===" | sed -E 's/^psql:[^ ]+ //; s/^NOTICE:  //' | tee "$WORK/result.txt"
 echo "----"; echo "PASS: $(grep -c '^PASS' "$WORK/result.txt")   FAIL: $(grep -c '^FAIL' "$WORK/result.txt")"
 ! grep -qE '^(FAIL|ERROR)' "$WORK/result.txt"

@@ -12,10 +12,12 @@ import Pricing from './pages/Pricing';
 import Staff from './pages/Staff';
 import Inspect from './pages/Inspect';
 import Violations from './pages/Violations';
+import { watchTables } from './lib/stackTables';
+
+// Stabilna funkcija: kad se <main> pojavi, tabele dobijaju oznake kolona za prikaz na telefonu.
+const mainRef = (el: HTMLElement | null) => (el ? watchTables(el) : undefined);
 
 type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'staff';
-const TAB_KEY = 'parking_active_tab';
-
 // Koje uloge vide koji tab. Prava ipak provodi baza, ovo je samo meni.
 const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'overview', label: 'Pregled', roles: ['admin', 'finance'] },
@@ -34,14 +36,7 @@ export default function App() {
   const [role, setRole] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(() => {
-    const saved = localStorage.getItem(TAB_KEY) as Tab | null;
-    return saved && TABS.some((t) => t.id === saved) ? saved : 'overview';
-  });
-
-  useEffect(() => {
-    localStorage.setItem(TAB_KEY, tab);
-  }, [tab]);
+  const [tab, setTab] = useState<Tab>('overview');
 
   useEffect(() => {
     if (!configured) { setReady(true); return; }
@@ -50,17 +45,15 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  const userId = session?.user.id ?? null;
-
   useEffect(() => {
     setRole(null); setRoleError(null);
-    if (!userId) return;
-    supabase.from('profiles').select('role').eq('id', userId).single()
+    if (!session) return;
+    supabase.from('profiles').select('role').eq('id', session.user.id).single()
       .then(({ data, error }) => {
         if (error || !data) setRoleError('Ne mogu pročitati ulogu naloga.');
         else setRole(data.role as string);
       });
-  }, [userId]);
+  }, [session]);
 
   if (!configured) {
     return (
@@ -90,12 +83,12 @@ export default function App() {
             ))}
           </nav>
         )}
-        <span className="who" style={{ marginLeft: 'auto' }}>
-          {session.user.email}{role ? ` · ${ROLE_LABEL[role] ?? role}` : ''}
+        <span className="who">
+          <span className="who-text">{session.user.email}{role ? ` · ${ROLE_LABEL[role] ?? role}` : ''}</span>
           <button className="btn small" onClick={() => supabase.auth.signOut()}>Odjava</button>
         </span>
       </header>
-      <main className="page">
+      <main className="page" ref={mainRef}>
         {roleError && <div className="error" role="alert">{roleError}</div>}
         {role === null && !roleError && <p className="muted">Učitavanje…</p>}
         {role !== null && !allowed && (

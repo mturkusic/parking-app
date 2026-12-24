@@ -50,7 +50,7 @@ export default function Pricing() {
         <thead><tr><th>Oznaka</th><th>Grad</th><th>Naziv</th><th>Aktivna</th><th></th></tr></thead>
         <tbody>{zones.map((z) => <ZoneRow key={z.id} z={z} onDone={done} onFail={fail} />)}</tbody>
       </table></div>
-      <p className="hint">Oblik zone na karti se ne mijenja ovdje. Nova zona ili promjena granica radi se kroz bazu.</p>
+      <p className="hint">Ovdje mijenjaš oznaku, grad, naziv i aktivnost zone. Oblik zone na karti se ne mijenja ovdje. Nova zona ili promjena granica radi se kroz bazu.</p>
 
       <h2 style={{ marginTop: 28 }}>Tarife za satno parkiranje</h2>
       <div className="tablewrap"><table>
@@ -80,18 +80,22 @@ export default function Pricing() {
 type RowProps = { onDone: (m: string) => void; onFail: (e: { message?: string }) => void };
 
 function ZoneRow({ z, onDone, onFail }: { z: Zone } & RowProps) {
+  const [code, setCode] = useState(z.code); const [city, setCity] = useState(z.city);
   const [name, setName] = useState(z.name); const [active, setActive] = useState(z.active);
-  const dirty = name !== z.name || active !== z.active;
+  const dirty = code !== z.code || city !== z.city || name !== z.name || active !== z.active;
   async function save() {
-    if (!name.trim()) return;
-    const { error } = await supabase.from('zones').update({ name: name.trim(), active }).eq('id', z.id);
-    if (error) onFail(error); else onDone(`Zona ${z.code} je sačuvana.`);
+    if (!code.trim() || !city.trim() || !name.trim()) return;
+    const { error } = await supabase.from('zones').update({ city: city.trim(), code: code.trim().toUpperCase(), name: name.trim(), active }).eq('id', z.id);
+    if (error) onFail(error); else onDone(`Zona ${code.trim().toUpperCase()} je sačuvana.`);
   }
   return (
-    <tr><td><strong>{z.code}</strong></td><td>{z.city}</td>
+    <tr>
+      <td><input value={code} maxLength={5} style={{ minWidth: 70, textTransform: 'uppercase', fontWeight: 700 }} onChange={(e) => setCode(e.target.value)} aria-label={`Oznaka zone ${z.code}`} /></td>
+      <td><input value={city} maxLength={60} onChange={(e) => setCity(e.target.value)} aria-label={`Grad zone ${z.code}`} /></td>
       <td><input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={`Naziv zone ${z.code}`} /></td>
       <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label={`Zona ${z.code} aktivna`} /></td>
-      <td><button className="btn small" disabled={!dirty} onClick={save}>Sačuvaj</button></td></tr>
+      <td><button className="btn small" disabled={!dirty} onClick={save}>Sačuvaj</button></td>
+    </tr>
   );
 }
 

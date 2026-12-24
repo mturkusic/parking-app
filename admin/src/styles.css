@@ -28,7 +28,8 @@ button, input, select { font: inherit; color: inherit; }
 .nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
 .nav button { background: none; border: 0; padding: 8px 14px; border-radius: 999px; cursor: pointer; font-weight: 600; color: var(--muted); }
 .nav button[aria-current='page'] { background: var(--surface-accent); color: var(--accent); }
-.who { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+.who { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
+.who-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .page { width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
 .banner { background: var(--warning-surface); color: var(--warning); padding: 8px 16px; font-size: 13px; font-weight: 600; text-align: center; }
 
@@ -103,3 +104,58 @@ td input[type='checkbox'] { width: 20px; min-width: 20px; min-height: 20px; acce
 .verdict small { display: block; font-size: 14px; font-weight: 600; margin-top: 4px; }
 .verdict.ok { background: var(--surface-accent); border-color: var(--success); color: var(--success); }
 .verdict.no { background: var(--surface); border-color: var(--danger); color: var(--danger); }
+
+/* ---------------------------------------------------------------- telefon ---- */
+@media (max-width: 720px) {
+  body { font-size: 16px; }
+  h1 { font-size: 21px; }
+  .banner { font-size: 12px; padding: 6px 12px; }
+  .page { padding: 14px 12px 40px; }
+
+  /* gornja traka: naslov i odjava u prvom redu, meni ispod kao traka koja se prevlači prstom */
+  .topbar { position: sticky; top: 0; z-index: 20; padding: 8px 12px 0; gap: 4px 10px; flex-wrap: wrap; }
+  .brand { margin-right: 0; }
+  .who { flex: 1; justify-content: flex-end; }
+  .who-text { max-width: 46vw; }
+  .nav { order: 3; flex: 0 0 100%; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 6px 0 10px; margin: 0 -12px; padding-left: 12px; padding-right: 12px;
+    scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; scroll-snap-align: start; border: 1px solid var(--border); background: var(--bg); }
+  .nav button[aria-current='page'] { border-color: var(--accent); }
+
+  /* veliki prsti: dugmad i polja najmanje 48px, tekst u poljima 16px (iOS tada ne zumira) */
+  .btn { min-height: 48px; }
+  .btn.small { min-height: 44px; }
+  .field input, .field select, td input, td select { min-height: 48px; font-size: 16px; }
+  .toolbar { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 10px; }
+  .toolbar > .chips, .toolbar > .btn, .toolbar > button { grid-column: 1 / -1; }
+  .toolbar .field input, .toolbar .field select { width: 100%; min-width: 0; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -12px; padding: 0 12px 4px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: 0 0 auto; min-height: 44px; }
+  .formgrid { grid-template-columns: 1fr; }
+  .panel { padding: 14px 12px; }
+  .pager { justify-content: space-between; }
+  .verdict { font-size: 22px; padding: 14px 16px; }
+
+  /* pregled: dvije kartice u redu */
+  .cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { padding: 12px; }
+  .card .value { font-size: 20px; }
+
+  /* tabele postaju kartice */
+  .tablewrap { border: 0; border-radius: 0; overflow: visible; }
+  table:not(.sheet-table) { min-width: 0; display: block; }
+  table:not(.sheet-table) thead { display: none; }
+  table:not(.sheet-table) tbody { display: block; }
+  table:not(.sheet-table) tr { display: block; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; margin-bottom: 10px; }
+  table:not(.sheet-table) td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); white-space: normal; text-align: right; font-size: 15px; }
+  table:not(.sheet-table) td:last-child { border-bottom: 0; }
+  table:not(.sheet-table) td::before { content: attr(data-label); flex: 0 0 auto; max-width: 42%; text-align: left; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+  table:not(.sheet-table) td[data-label='']::before { content: none; }
+  table:not(.sheet-table) td[data-label=''] { justify-content: stretch; }
+  table:not(.sheet-table) td[data-label=''] .btn { width: 100%; }
+  table:not(.sheet-table) td input:not([type='checkbox']), table:not(.sheet-table) td select { width: 60%; min-width: 0; text-align: right; }
+  table:not(.sheet-table) td.num { text-align: right; }
+  .empty.tablewrap { border: 1px solid var(--border); border-radius: var(--radius); }
+}
