@@ -127,18 +127,7 @@ export default function Reports() {
     if (reportType === 'detailed' || reportType === 'payments') {
       const [sRes, pRes] = await Promise.all([
         supabase.rpc('staff_summary', { p_from: fromIso, p_to: toIso }),
-        supabase
-          .from('payments')
-          .select(`
-            id, created_at, amount_cents, currency, method, channel, status, receipt_number, kind,
-            shift:cash_shifts(cashier:profiles!cashier_id(full_name)),
-            permit:permits(plate, valid_from, valid_to, permit_type:permit_types(name)),
-            violation:violations(number, plate)
-          `)
-          .gte('created_at', fromIso)
-          .lte('created_at', toIso)
-          .order('created_at', { ascending: false })
-          .limit(500),
+        supabase.rpc('staff_report_payments', { p_from: fromIso, p_to: toIso }),
       ]);
 
       if (sRes.error) {
@@ -148,53 +137,9 @@ export default function Reports() {
       }
 
       if (pRes.error) {
-        const fallback = await supabase.rpc('staff_payments', { p_from: fromIso, p_to: toIso, p_limit: 500, p_offset: 0 });
-        if (fallback.error) {
-          setError(errorText(fallback.error, 'Ne mogu učitati uplate.'));
-        } else {
-          setPayments(
-            ((fallback.data as any[]) ?? []).map((r) => ({
-              id: r.id,
-              created_at: r.created_at,
-              amount_cents: Number(r.amount_cents ?? 0),
-              currency: r.currency ?? 'BAM',
-              method: r.method ?? null,
-              channel: r.channel ?? '',
-              status: r.status ?? '',
-              receipt_number: r.receipt_number ?? null,
-              plate: r.plate ?? null,
-              kind: r.kind ?? null,
-              description: r.description ?? null,
-              cashier_name: r.cashier_name ?? null,
-              cashier_email: r.cashier_email ?? null,
-              permit_type_name: r.description ?? null,
-              permit_valid_from: null,
-              permit_valid_to: null,
-              violation_number: null,
-            })),
-          );
-        }
+        setError(errorText(pRes.error, 'Ne mogu učitati uplate za izvještaj.'));
       } else {
-        const mapped: PaymentDetailed[] = ((pRes.data as any[]) ?? []).map((r) => ({
-          id: r.id,
-          created_at: r.created_at,
-          amount_cents: Number(r.amount_cents ?? 0),
-          currency: r.currency ?? 'BAM',
-          method: r.method ?? null,
-          channel: r.channel ?? '',
-          status: r.status ?? '',
-          receipt_number: r.receipt_number ?? null,
-          plate: r.permit?.plate ?? r.violation?.plate ?? null,
-          kind: r.kind ?? null,
-          description: null,
-          cashier_name: r.shift?.cashier?.full_name ?? null,
-          cashier_email: null,
-          permit_type_name: r.permit?.permit_type?.name ?? null,
-          permit_valid_from: r.permit?.valid_from ?? null,
-          permit_valid_to: r.permit?.valid_to ?? null,
-          violation_number: r.violation?.number ?? null,
-        }));
-        setPayments(mapped);
+        setPayments((pRes.data as PaymentDetailed[]) ?? []);
       }
     } else if (reportType === 'violations') {
       const { data, error: e } = await supabase.rpc('staff_violations', {
