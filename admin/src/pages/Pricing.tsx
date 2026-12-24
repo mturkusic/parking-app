@@ -14,6 +14,19 @@ type Zone = {
   radius_m: number | null;
   active: boolean;
 };
+
+type ParkingLot = {
+  id: string;
+  zone_id: string;
+  name: string;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  radius_m: number | null;
+  capacity: number | null;
+  active: boolean;
+};
+
 type Tariff = { id: string; zone_id: string; name: string; duration_minutes: number; price_cents: number; active: boolean };
 type VType = { id: string; name: string; amount_cents: number; active: boolean };
 type PType = { id: string; name: string; kind: string; period_unit: string; period_count: number; city: string; price_cents: number; sold_online: boolean; sold_at_counter: boolean; active: boolean };
@@ -30,19 +43,26 @@ export default function Pricing() {
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [types, setTypes] = useState<PType[]>([]);
   const [vtypes, setVtypes] = useState<VType[]>([]);
+  const [lots, setLots] = useState<ParkingLot[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [z, t, p, v] = await Promise.all([
+    const [z, t, p, v, l] = await Promise.all([
       supabase.from('zones').select('id, city, code, name, color, center_lat, center_lng, radius_m, active').order('code'),
       supabase.from('tariffs').select('id, zone_id, name, duration_minutes, price_cents, active').order('duration_minutes'),
       supabase.from('permit_types').select('id, name, kind, period_unit, period_count, city, price_cents, sold_online, sold_at_counter, active').order('name'),
       supabase.from('violation_types').select('id, name, amount_cents, active').order('name'),
+      supabase.from('parking_lots').select('id, zone_id, name, address, lat, lng, radius_m, capacity, active').order('name'),
     ]);
-    if (z.error || t.error || p.error || v.error) setError('Ne mogu učitati cjenovnik.');
-    setZones((z.data as Zone[]) ?? []); setTariffs((t.data as Tariff[]) ?? []); setTypes((p.data as PType[]) ?? []); setVtypes((v.data as VType[]) ?? []);
+    if (z.error || t.error || p.error || v.error || l.error) setError('Ne mogu učitati cjenovnik.');
+    setZones((z.data as Zone[]) ?? []);
+    setTariffs((t.data as Tariff[]) ?? []);
+    setTypes((p.data as PType[]) ?? []);
+    setVtypes((v.data as VType[]) ?? []);
+    setLots((l.data as ParkingLot[]) ?? []);
   }, []);
+
   useEffect(() => { load(); }, [load]);
 
   const done = (msg: string) => { setError(null); setNotice(msg); load(); };
@@ -61,6 +81,19 @@ export default function Pricing() {
         <tbody>{zones.map((z) => <ZoneRow key={z.id} z={z} onDone={done} onFail={fail} />)}</tbody>
       </table></div>
       <NewZone defaultCity={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
+
+      <h2 style={{ marginTop: 28 }}>Parkirališta (lokacije vezane za zonu)</h2>
+      <div className="tablewrap"><table>
+        <thead><tr><th>Zona</th><th>Naziv</th><th>Adresa</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Mjesta</th><th>Aktivno</th><th></th></tr></thead>
+        <tbody>
+          {lots.length === 0 ? (
+            <tr><td colSpan={9} className="muted">Još nema parkirališta. Dodaj prvo ispod.</td></tr>
+          ) : (
+            lots.map((l) => <LotRow key={l.id} lot={l} zones={zones} onDone={done} onFail={fail} />)
+          )}
+        </tbody>
+      </table></div>
+      <NewLot zones={zones} onDone={done} onFail={fail} />
 
       <h2 style={{ marginTop: 28 }}>Tarife za satno i dnevno parkiranje</h2>
       <div className="tablewrap"><table>
@@ -352,6 +385,131 @@ function NewVType({ onDone, onFail }: RowProps) {
         <label className="field">Iznos (KM)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
         <button className="btn" type="submit">Dodaj prekršaj</button>
       </div>
+    </form>
+  );
+}
+
+function LotRow({ lot, zones, onDone, onFail }: { lot: ParkingLot; zones: Zone[] } & RowProps) {
+  const [zoneId, setZoneId] = useState(lot.zone_id);
+  const [name, setName] = useState(lot.name);
+  const [address, setAddress] = useState(lot.address ?? '');
+  const [lat, setLat] = useState(lot.lat != null ? String(lot.lat) : '');
+  const [lng, setLng] = useState(lot.lng != null ? String(lot.lng) : '');
+  const [radius, setRadius] = useState(lot.radius_m != null ? String(lot.radius_m) : '120');
+  const [capacity, setCapacity] = useState(lot.capacity != null ? String(lot.capacity) : '');
+  const [active, setActive] = useState(lot.active);
+
+  const pLat = parseNum(lat);
+  const pLng = parseNum(lng);
+  const pRad = parseNum(radius);
+  const pCap = parseNum(capacity);
+
+  const dirty =
+    zoneId !== lot.zone_id ||
+    name !== lot.name ||
+    address !== (lot.address ?? '') ||
+    pLat !== lot.lat ||
+    pLng !== lot.lng ||
+    pRad !== lot.radius_m ||
+    pCap !== lot.capacity ||
+    active !== lot.active;
+
+  async function save() {
+    if (!name.trim() || !zoneId) return;
+    const { error } = await supabase.from('parking_lots').update({
+      zone_id: zoneId,
+      name: name.trim(),
+      address: address.trim() || null,
+      lat: pLat,
+      lng: pLng,
+      radius_m: pRad != null ? Math.round(pRad) : null,
+      capacity: pCap != null ? Math.round(pCap) : null,
+      active,
+    }).eq('id', lot.id);
+    if (error) onFail(error); else onDone(`Parkiralište „${name.trim()}" je sačuvano.`);
+  }
+
+  async function remove() {
+    if (!window.confirm(`Obrisati parkiralište „${lot.name}"?`)) return;
+    const { error } = await supabase.from('parking_lots').delete().eq('id', lot.id);
+    if (error) onFail(error); else onDone(`Parkiralište „${lot.name}" je obrisano.`);
+  }
+
+  return (
+    <tr>
+      <td>
+        <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} aria-label="Zona parkirališta">
+          {zones.map((z) => <option key={z.id} value={z.id}>{z.code} · {z.name}</option>)}
+        </select>
+      </td>
+      <td><input value={name} maxLength={80} style={{ minWidth: 130 }} onChange={(e) => setName(e.target.value)} aria-label="Naziv parkirališta" /></td>
+      <td><input value={address} maxLength={120} style={{ minWidth: 130 }} onChange={(e) => setAddress(e.target.value)} aria-label="Adresa parkirališta" /></td>
+      <td><input value={lat} inputMode="decimal" placeholder="44.5384" style={{ width: 95 }} onChange={(e) => setLat(e.target.value)} aria-label="GPS lat" /></td>
+      <td><input value={lng} inputMode="decimal" placeholder="18.6752" style={{ width: 95 }} onChange={(e) => setLng(e.target.value)} aria-label="GPS lng" /></td>
+      <td><input value={radius} inputMode="numeric" placeholder="120" style={{ width: 70 }} onChange={(e) => setRadius(e.target.value)} aria-label="Radijus u metrima" /></td>
+      <td><input value={capacity} inputMode="numeric" placeholder="—" style={{ width: 65 }} onChange={(e) => setCapacity(e.target.value)} aria-label="Broj mjesta" /></td>
+      <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="Parkiralište aktivno" /></td>
+      <td style={{ display: 'flex', gap: 6 }}>
+        <button className="btn small" disabled={!dirty} onClick={save}>Sačuvaj</button>
+        <button className="btn small" onClick={remove} title="Obriši parkiralište">Obriši</button>
+      </td>
+    </tr>
+  );
+}
+
+function NewLot({ zones, onDone, onFail }: { zones: Zone[] } & RowProps) {
+  const [zoneId, setZoneId] = useState('');
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  const [lat, setLat] = useState('44.5384');
+  const [lng, setLng] = useState('18.6752');
+  const [radius, setRadius] = useState('120');
+  const [capacity, setCapacity] = useState('');
+
+  useEffect(() => { if (!zoneId && zones.length) setZoneId(zones[0].id); }, [zones, zoneId]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim() || !zoneId) { onFail({ message: 'Odaberi zonu i unesi naziv parkirališta.' }); return; }
+    const pLat = parseNum(lat);
+    const pLng = parseNum(lng);
+    const pRad = parseNum(radius);
+    const pCap = parseNum(capacity);
+    const { error } = await supabase.from('parking_lots').insert({
+      zone_id: zoneId,
+      name: name.trim(),
+      address: address.trim() || null,
+      lat: pLat,
+      lng: pLng,
+      radius_m: pRad != null ? Math.round(pRad) : 120,
+      capacity: pCap != null ? Math.round(pCap) : null,
+      active: true,
+    });
+    if (error) onFail(error);
+    else {
+      onDone(`Parkiralište „${name.trim()}" je dodano.`);
+      setName(''); setAddress(''); setCapacity('');
+    }
+  }
+
+  return (
+    <form className="panel" onSubmit={add}>
+      <h2>Novo parkiralište</h2>
+      <div className="formgrid">
+        <label className="field">Zona
+          <select value={zoneId} onChange={(e) => setZoneId(e.target.value)}>
+            {zones.map((z) => <option key={z.id} value={z.id}>{z.code} · {z.name}</option>)}
+          </select>
+        </label>
+        <label className="field">Naziv<input value={name} maxLength={80} placeholder="npr. Trg slobode" onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">Adresa<input value={address} maxLength={120} placeholder="npr. Turalibegova bb" onChange={(e) => setAddress(e.target.value)} /></label>
+        <label className="field">GPS Lat<input value={lat} inputMode="decimal" onChange={(e) => setLat(e.target.value)} /></label>
+        <label className="field">GPS Lng<input value={lng} inputMode="decimal" onChange={(e) => setLng(e.target.value)} /></label>
+        <label className="field">Radijus (m)<input value={radius} inputMode="numeric" onChange={(e) => setRadius(e.target.value)} /></label>
+        <label className="field">Kapacitet (mjesta)<input value={capacity} inputMode="numeric" placeholder="npr. 45" onChange={(e) => setCapacity(e.target.value)} /></label>
+        <button className="btn" type="submit">Dodaj parkiralište</button>
+      </div>
+      <p className="hint">Koordinate lako uzmeš desnim klikom na Google Maps (prva stavka je Lat, Lng).</p>
     </form>
   );
 }
