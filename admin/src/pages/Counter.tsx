@@ -231,10 +231,33 @@ export default function Counter({ userId }: { userId: string }) {
           .order('name'),
         supabase
           .from('payments')
-          .select('id, created_at, amount_cents, currency, method, receipt_number, status, kind, permit:permits(plate, permit_type:permit_types(name)), violation:violations(plate, number)')
+          .select('id, created_at, amount_cents, currency, method, receipt_number, status, kind, violation_id, permit:permits(plate, permit_type:permit_types(name))')
           .eq('shift_id', s.id)
           .order('created_at', { ascending: false }),
       ]);
+      if (t.error) setError(errorText(t.error, 'Ne mogu učitati vrste karata.'));
+      else if (p.error) setError(errorText(p.error, 'Ne mogu učitati uplate smjene.'));
+
+      setTypes((t.data as PermitType[]) ?? []);
+      const rawSales = (p.data as unknown as (Sale & { violation_id?: string | null })[]) ?? [];
+
+      // Posebno učitaj podatke za prekršajne naloge ako ih ima u smjeni
+      const vIds = [...new Set(rawSales.map((r) => r.violation_id).filter(Boolean))] as string[];
+      if (vIds.length > 0) {
+        const { data: vData } = await supabase
+          .from('violations')
+          .select('id, plate, number')
+          .in('id', vIds);
+        const vMap = new Map((vData ?? []).map((v) => [v.id, { plate: v.plate, number: v.number }]));
+        setSales(
+          rawSales.map((r) => ({
+            ...r,
+            violation: r.violation_id ? vMap.get(r.violation_id) ?? null : null,
+          })),
+        );
+      } else {
+        setSales(rawSales.map((r) => ({ ...r, violation: null })));
+      }
       if (t.error || p.error) setError('Ne mogu učitati podatke smjene.');
       setTypes((t.data as PermitType[]) ?? []);
       setSales((p.data as unknown as Sale[]) ?? []);
