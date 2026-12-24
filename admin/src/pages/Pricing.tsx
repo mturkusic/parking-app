@@ -3,7 +3,17 @@ import { supabase } from '../lib/supabase';
 import { errorText } from '../lib/errors';
 import { centsToInput, money, parseMoney } from '../lib/format';
 
-type Zone = { id: string; city: string; code: string; name: string; active: boolean };
+type Zone = {
+  id: string;
+  city: string;
+  code: string;
+  name: string;
+  color: string | null;
+  center_lat: number | null;
+  center_lng: number | null;
+  radius_m: number | null;
+  active: boolean;
+};
 type Tariff = { id: string; zone_id: string; name: string; duration_minutes: number; price_cents: number; active: boolean };
 type VType = { id: string; name: string; amount_cents: number; active: boolean };
 type PType = { id: string; name: string; kind: string; period_unit: string; period_count: number; city: string; price_cents: number; sold_online: boolean; sold_at_counter: boolean; active: boolean };
@@ -25,7 +35,7 @@ export default function Pricing() {
 
   const load = useCallback(async () => {
     const [z, t, p, v] = await Promise.all([
-      supabase.from('zones').select('id, city, code, name, active').order('code'),
+      supabase.from('zones').select('id, city, code, name, color, center_lat, center_lng, radius_m, active').order('code'),
       supabase.from('tariffs').select('id, zone_id, name, duration_minutes, price_cents, active').order('duration_minutes'),
       supabase.from('permit_types').select('id, name, kind, period_unit, period_count, city, price_cents, sold_online, sold_at_counter, active').order('name'),
       supabase.from('violation_types').select('id, name, amount_cents, active').order('name'),
@@ -47,19 +57,19 @@ export default function Pricing() {
 
       <h2>Zone</h2>
       <div className="tablewrap"><table>
-        <thead><tr><th>Oznaka</th><th>Grad</th><th>Naziv</th><th>Aktivna</th><th></th></tr></thead>
+        <thead><tr><th>Oznaka</th><th>Grad</th><th>Naziv</th><th>Boja</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Aktivna</th><th></th></tr></thead>
         <tbody>{zones.map((z) => <ZoneRow key={z.id} z={z} onDone={done} onFail={fail} />)}</tbody>
       </table></div>
-      <p className="hint">Ovdje mijenjaš oznaku, grad, naziv i aktivnost zone. Oblik zone na karti se ne mijenja ovdje. Nova zona ili promjena granica radi se kroz bazu.</p>
+      <NewZone defaultCity={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
 
-      <h2 style={{ marginTop: 28 }}>Tarife za satno parkiranje</h2>
+      <h2 style={{ marginTop: 28 }}>Tarife za satno i dnevno parkiranje</h2>
       <div className="tablewrap"><table>
         <thead><tr><th>Zona</th><th>Naziv</th><th>Trajanje (min)</th><th>Cijena (KM)</th><th>Aktivna</th><th></th></tr></thead>
         <tbody>{tariffs.map((t) => <TariffRow key={t.id} t={t} zone={zones.find((z) => z.id === t.zone_id)} onDone={done} onFail={fail} />)}</tbody>
       </table></div>
       <NewTariff zones={zones} onDone={done} onFail={fail} />
 
-      <h2 style={{ marginTop: 28 }}>Vrste karata (dnevne, mjesečne, godišnje)</h2>
+      <h2 style={{ marginTop: 28 }}>Vrste karata (mjesečne, dvomjesečne, godišnje, stanarske)</h2>
       <div className="tablewrap"><table>
         <thead><tr><th>Naziv</th><th>Trajanje</th><th>Cijena (KM)</th><th>Online</th><th>Blagajna</th><th>Aktivna</th><th></th></tr></thead>
         <tbody>{types.map((p) => <TypeRow key={p.id} p={p} onDone={done} onFail={fail} />)}</tbody>
@@ -67,7 +77,7 @@ export default function Pricing() {
       <NewType city={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
 
       <h2 style={{ marginTop: 28 }}>Vrste prekršaja i iznosi kazni</h2>
-      <p className="hint">Iznose unosi i potvrđuje naručilac prema važećoj odluci. Sistem ne sadrži unaprijed upisane kazne. Iznos se pri izdavanju naloga prepisuje u nalog, pa kasnija izmjena ne mijenja već izdate naloge.</p>
+      <p className="hint">Iznose unosi i potvrđuje naručilac prema važećoj odluci. Iznos se pri izdavanju naloga prepisuje u nalog, pa kasnija izmjena ne mijenja već izdate naloge.</p>
       <div className="tablewrap"><table>
         <thead><tr><th>Naziv</th><th>Iznos (KM)</th><th>Aktivna</th><th></th></tr></thead>
         <tbody>{vtypes.length === 0 ? <tr><td colSpan={4} className="muted">Još nema vrsta prekršaja. Dodaj prvu ispod.</td></tr> : vtypes.map((x) => <VTypeRow key={x.id} v={x} onDone={done} onFail={fail} />)}</tbody>
@@ -79,23 +89,120 @@ export default function Pricing() {
 
 type RowProps = { onDone: (m: string) => void; onFail: (e: { message?: string }) => void };
 
+function parseNum(v: string): number | null {
+  const s = v.trim().replace(',', '.');
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
 function ZoneRow({ z, onDone, onFail }: { z: Zone } & RowProps) {
-  const [code, setCode] = useState(z.code); const [city, setCity] = useState(z.city);
-  const [name, setName] = useState(z.name); const [active, setActive] = useState(z.active);
-  const dirty = code !== z.code || city !== z.city || name !== z.name || active !== z.active;
+  const [code, setCode] = useState(z.code);
+  const [city, setCity] = useState(z.city);
+  const [name, setName] = useState(z.name);
+  const [color, setColor] = useState(z.color ?? '#2563eb');
+  const [lat, setLat] = useState(z.center_lat != null ? String(z.center_lat) : '');
+  const [lng, setLng] = useState(z.center_lng != null ? String(z.center_lng) : '');
+  const [radius, setRadius] = useState(z.radius_m != null ? String(z.radius_m) : '500');
+  const [active, setActive] = useState(z.active);
+
+  const pLat = parseNum(lat);
+  const pLng = parseNum(lng);
+  const pRad = parseNum(radius);
+
+  const dirty =
+    code !== z.code ||
+    city !== z.city ||
+    name !== z.name ||
+    color !== (z.color ?? '#2563eb') ||
+    pLat !== z.center_lat ||
+    pLng !== z.center_lng ||
+    pRad !== z.radius_m ||
+    active !== z.active;
+
   async function save() {
     if (!code.trim() || !city.trim() || !name.trim()) return;
-    const { error } = await supabase.from('zones').update({ city: city.trim(), code: code.trim().toUpperCase(), name: name.trim(), active }).eq('id', z.id);
+    const { error } = await supabase.from('zones').update({
+      city: city.trim(),
+      code: code.trim().toUpperCase(),
+      name: name.trim(),
+      color,
+      center_lat: pLat,
+      center_lng: pLng,
+      radius_m: pRad != null ? Math.round(pRad) : null,
+      active,
+    }).eq('id', z.id);
     if (error) onFail(error); else onDone(`Zona ${code.trim().toUpperCase()} je sačuvana.`);
   }
+
+  async function remove() {
+    if (!window.confirm(`Obrisati zonu ${z.code} (${z.name})?`)) return;
+    const { error } = await supabase.from('zones').delete().eq('id', z.id);
+    if (error) onFail(error); else onDone(`Zona ${z.code} je obrisana.`);
+  }
+
   return (
     <tr>
-      <td><input value={code} maxLength={5} style={{ minWidth: 70, textTransform: 'uppercase', fontWeight: 700 }} onChange={(e) => setCode(e.target.value)} aria-label={`Oznaka zone ${z.code}`} /></td>
-      <td><input value={city} maxLength={60} onChange={(e) => setCity(e.target.value)} aria-label={`Grad zone ${z.code}`} /></td>
-      <td><input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={`Naziv zone ${z.code}`} /></td>
+      <td><input value={code} maxLength={5} style={{ minWidth: 60, textTransform: 'uppercase', fontWeight: 700 }} onChange={(e) => setCode(e.target.value)} aria-label={`Oznaka zone ${z.code}`} /></td>
+      <td><input value={city} maxLength={60} style={{ minWidth: 80 }} onChange={(e) => setCity(e.target.value)} aria-label={`Grad zone ${z.code}`} /></td>
+      <td><input value={name} maxLength={80} style={{ minWidth: 120 }} onChange={(e) => setName(e.target.value)} aria-label={`Naziv zone ${z.code}`} /></td>
+      <td><input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label={`Boja zone ${z.code}`} /></td>
+      <td><input value={lat} inputMode="decimal" placeholder="44.5384" style={{ width: 95 }} onChange={(e) => setLat(e.target.value)} aria-label={`GPS lat ${z.code}`} /></td>
+      <td><input value={lng} inputMode="decimal" placeholder="18.6752" style={{ width: 95 }} onChange={(e) => setLng(e.target.value)} aria-label={`GPS lng ${z.code}`} /></td>
+      <td><input value={radius} inputMode="numeric" placeholder="500" style={{ width: 70 }} onChange={(e) => setRadius(e.target.value)} aria-label={`Radijus ${z.code}`} /></td>
       <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label={`Zona ${z.code} aktivna`} /></td>
-      <td><button className="btn small" disabled={!dirty} onClick={save}>Sačuvaj</button></td>
+      <td style={{ display: 'flex', gap: 6 }}>
+        <button className="btn small" disabled={!dirty} onClick={save}>Sačuvaj</button>
+        <button className="btn small" onClick={remove} title="Obriši zonu">Obriši</button>
+      </td>
     </tr>
+  );
+}
+
+function NewZone({ defaultCity, onDone, onFail }: { defaultCity: string } & RowProps) {
+  const [code, setCode] = useState('');
+  const [city, setCity] = useState(defaultCity);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState('#2563eb');
+  const [lat, setLat] = useState('44.5384');
+  const [lng, setLng] = useState('18.6752');
+  const [radius, setRadius] = useState('500');
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!code.trim() || !city.trim() || !name.trim()) { onFail({ message: 'Unesi oznaku, grad i naziv zone.' }); return; }
+    const { error } = await supabase.from('zones').insert({
+      city: city.trim(),
+      code: code.trim().toUpperCase(),
+      name: name.trim(),
+      color,
+      center_lat: parseNum(lat),
+      center_lng: parseNum(lng),
+      radius_m: parseNum(radius) != null ? Math.round(parseNum(radius)!) : null,
+      active: true,
+    });
+    if (error) onFail(error);
+    else {
+      onDone(`Zona ${code.trim().toUpperCase()} je dodana.`);
+      setCode(''); setName('');
+    }
+  }
+
+  return (
+    <form className="panel" onSubmit={add}>
+      <h2>Nova zona</h2>
+      <div className="formgrid">
+        <label className="field">Oznaka<input value={code} maxLength={5} placeholder="npr. 3" onChange={(e) => setCode(e.target.value)} /></label>
+        <label className="field">Grad<input value={city} maxLength={60} onChange={(e) => setCity(e.target.value)} /></label>
+        <label className="field">Naziv<input value={name} maxLength={80} placeholder="npr. Zelena zona" onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">Boja<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label>
+        <label className="field">GPS Lat<input value={lat} inputMode="decimal" onChange={(e) => setLat(e.target.value)} /></label>
+        <label className="field">GPS Lng<input value={lng} inputMode="decimal" onChange={(e) => setLng(e.target.value)} /></label>
+        <label className="field">Radijus (m)<input value={radius} inputMode="numeric" onChange={(e) => setRadius(e.target.value)} /></label>
+        <button className="btn" type="submit">Dodaj zonu</button>
+      </div>
+      <p className="hint">GPS koordinate i radijus služe da mobilna aplikacija automatski prepozna zonu u kojoj se vozač nalazi.</p>
+    </form>
   );
 }
 
@@ -108,13 +215,21 @@ function TariffRow({ t, zone, onDone, onFail }: { t: Tariff; zone?: Zone } & Row
     const { error } = await supabase.from('tariffs').update({ name: name.trim(), price_cents: cents, active }).eq('id', t.id);
     if (error) onFail(error); else onDone(`Tarifa „${name.trim()}" je sačuvana: ${money(cents)}.`);
   }
+  async function remove() {
+    if (!window.confirm(`Obrisati tarifu „${t.name}"?`)) return;
+    const { error } = await supabase.from('tariffs').delete().eq('id', t.id);
+    if (error) onFail(error); else onDone(`Tarifa „${t.name}" je obrisana.`);
+  }
   return (
     <tr><td>{zone ? `${zone.code} · ${zone.name}` : '—'}</td>
       <td><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Naziv tarife" /></td>
       <td>{t.duration_minutes}</td>
       <td><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Cijena u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
       <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="Tarifa aktivna" /></td>
-      <td><button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button></td></tr>
+      <td style={{ display: 'flex', gap: 6 }}>
+        <button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button>
+        <button className="btn small" onClick={remove} title="Obriši tarifu">Obriši</button>
+      </td></tr>
   );
 }
 
@@ -153,13 +268,21 @@ function TypeRow({ p, onDone, onFail }: { p: PType } & RowProps) {
     const { error } = await supabase.from('permit_types').update({ price_cents: cents, sold_online: online, sold_at_counter: counter, active }).eq('id', p.id);
     if (error) onFail(error); else onDone(`Vrsta karte „${p.name}" je sačuvana: ${money(cents)}.`);
   }
+  async function remove() {
+    if (!window.confirm(`Obrisati vrstu karte „${p.name}"?`)) return;
+    const { error } = await supabase.from('permit_types').delete().eq('id', p.id);
+    if (error) onFail(error); else onDone(`Vrsta karte „${p.name}" je obrisana.`);
+  }
   return (
     <tr><td><strong>{p.name}</strong></td><td>{p.period_count} {UNIT_LABEL[p.period_unit] ?? p.period_unit}</td>
       <td><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Cijena u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
       <td><input type="checkbox" checked={online} onChange={(e) => setOnline(e.target.checked)} aria-label="Prodaje se online" /></td>
       <td><input type="checkbox" checked={counter} onChange={(e) => setCounter(e.target.checked)} aria-label="Prodaje se na blagajni" /></td>
       <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="Vrsta aktivna" /></td>
-      <td><button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button></td></tr>
+      <td style={{ display: 'flex', gap: 6 }}>
+        <button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button>
+        <button className="btn small" onClick={remove} title="Obriši vrstu karte">Obriši</button>
+      </td></tr>
   );
 }
 
@@ -176,7 +299,7 @@ function NewType({ city, onDone, onFail }: { city: string } & RowProps) {
     <form className="panel" onSubmit={add}>
       <h2>Nova vrsta karte</h2>
       <div className="formgrid">
-        <label className="field">Naziv<input value={name} placeholder="npr. Polugodišnja karta" onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">Naziv<input value={name} placeholder="npr. Dvomjesečna karta" onChange={(e) => setName(e.target.value)} /></label>
         <label className="field">Tip<select value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
         <label className="field">Koliko ({UNIT_LABEL[KINDS[kind].unit]})<input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></label>
         <label className="field">Cijena (KM)<input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
@@ -196,11 +319,19 @@ function VTypeRow({ v, onDone, onFail }: { v: VType } & RowProps) {
     const { error } = await supabase.from('violation_types').update({ amount_cents: cents, active }).eq('id', v.id);
     if (error) onFail(error); else onDone(`Prekršaj „${v.name}" je sačuvan: ${money(cents)}.`);
   }
+  async function remove() {
+    if (!window.confirm(`Obrisati vrstu prekršaja „${v.name}"?`)) return;
+    const { error } = await supabase.from('violation_types').delete().eq('id', v.id);
+    if (error) onFail(error); else onDone(`Prekršaj „${v.name}" je obrisan.`);
+  }
   return (
     <tr><td><strong>{v.name}</strong></td>
       <td><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Iznos u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
       <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="Vrsta prekršaja aktivna" /></td>
-      <td><button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button></td></tr>
+      <td style={{ display: 'flex', gap: 6 }}>
+        <button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button>
+        <button className="btn small" onClick={remove} title="Obriši prekršaj">Obriši</button>
+      </td></tr>
   );
 }
 
