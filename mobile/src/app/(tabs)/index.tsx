@@ -14,9 +14,11 @@ import { router, useFocusEffect } from 'expo-router';
 import {
   listVehicles,
   listZones,
+  locateParkingLot,
   locateZone,
   newIdempotencyKey,
   startSession,
+  type ParkingLotMatch,
   type Vehicle,
   type Zone,
 } from '@/lib/api';
@@ -51,11 +53,13 @@ export default function MapScreen() {
   const [error, setError] = useState<string | null>(null);
   const [track, setTrack] = useState(true);
   const keyRef = useRef(newIdempotencyKey());
+  const [lot, setLot] = useState<ParkingLotMatch | null>(null);
 
   const zone = useMemo(() => zones.find((z) => z.id === selectedId) ?? null, [zones, selectedId]);
   const tariff = zone?.tariffs.find((x) => x.id === tariffId) ?? null;
 
   const focusOn = useCallback((lat: number, lng: number) => {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     mapRef.current?.animateToRegion(
       { latitude: lat, longitude: lng, latitudeDelta: 0.008, longitudeDelta: 0.008 },
       400,
@@ -85,7 +89,7 @@ export default function MapScreen() {
     }, []),
   );
 
-  // Lokacija: ako ne radi, korisnik uvijek može ručno izabrati zonu
+  // Lokacija: prvo traži najbliže parkiralište, pa zonu ako parkiralište nije nađeno
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -100,8 +104,14 @@ export default function MapScreen() {
         setLoc('granted');
         movedToZone.current = true;
         focusOn(pos.coords.latitude, pos.coords.longitude);
-        const zid = await locateZone(pos.coords.latitude, pos.coords.longitude);
-        if (zid && !cancelled) setSelectedId(zid);
+        const match = await locateParkingLot(pos.coords.latitude, pos.coords.longitude);
+        if (match && !cancelled) {
+          setLot(match);
+          setSelectedId(match.zone_id);
+        } else {
+          const zid = await locateZone(pos.coords.latitude, pos.coords.longitude);
+          if (zid && !cancelled) setSelectedId(zid);
+        }
       } catch {
         if (!cancelled) setLoc('failed');
       }
@@ -111,11 +121,14 @@ export default function MapScreen() {
     };
   }, [focusOn]);
 
-  // Ako lokacija nije dostupna, pokaži prvu zonu
+  // Ako lokacija nije dostupna, pokaži prvu zonu koja ima validne koordinate
   useEffect(() => {
-    if (zones.length > 0 && !movedToZone.current && loc !== 'unknown') {
+    const firstWithCoords = zones.find(
+      (z) => z.center_lat != null && z.center_lng != null && Number.isFinite(z.center_lat) && Number.isFinite(z.center_lng),
+    );
+    if (firstWithCoords && !movedToZone.current && loc !== 'unknown') {
       movedToZone.current = true;
-      focusOn(zones[0].center_lat, zones[0].center_lng);
+      focusOn(firstWithCoords.center_lat, firstWithCoords.center_lng);
     }
   }, [zones, loc, focusOn]);
 
@@ -151,7 +164,12 @@ export default function MapScreen() {
     setPaying(true);
     setError(null);
     try {
-      await startSession(vehicleId, tariffId, keyRef.current);
+      await startSession(
+        vehicleId,
+        tariffId,
+        keyRef.current,
+        lot && lot.zone_id === zone?.id ? lot.lot_id : null,
+      );
       keyRef.current = newIdempotencyKey();
       setSelectedId(null);
       router.navigate('/sessions');
@@ -175,33 +193,43 @@ export default function MapScreen() {
           const i = styleIndex(z.code);
           const color = COLORS[i];
           const sel = z.id === selectedId;
-          return polygonsOf(z.geojson).map((ring, n) => (
-            <Polygon
-              key={`${z.id}-${n}`}
-              coordinates={ring}
-              fillColor={`${color}${sel ? '55' : '33'}`}
-              strokeColor={color}
-              strokeWidth={sel ? 4 : 2}
-              lineDashPattern={DASHES[i]}
-              tappable
-              onPress={() => select(z.id)}
-            />
-          ));
+          return polygonsOf(z.geojson)
+            .filter((ring) => ring.length >= 3)
+            .map((ring, n) => (
+              <Polygon
+                key={`${z.id}-${n}`}
+                coordinates={ring}
+                fillColor={`${color}${sel ? '55' : '33'}`}
+                strokeColor={color}
+                strokeWidth={sel ? 4 : 2}
+                lineDashPattern={DASHES[i]}
+                tappable
+                onPress={() => select(z.id)}
+              />
+            ));
         })}
-        {zones.map((z) => (
-          <Marker
-            key={`m-${z.id}`}
-            coordinate={{ latitude: z.center_lat, longitude: z.center_lng }}
-            anchor={{ x: 0.5, y: 0.5 }}
-            tracksViewChanges={track}
-            title={`Zona ${z.code}, ${z.city}`}
-            onPress={() => select(z.id)}
-          >
-            <View style={[styles.badge, { borderColor: COLORS[styleIndex(z.code)] }]}>
-              <T v="lg">{z.code}</T>
-            </View>
-          </Marker>
-        ))}
+        {zones
+          .filter(
+            (z) =>
+              z.center_lat != null &&
+              z.center_lng != null &&
+              Number.isFinite(z.center_lat) &&
+              Number.isFinite(z.center_lng),
+          )
+          .map((z) => (
+            <Marker
+              key={`m-${z.id}`}
+              coordinate={{ latitude: z.center_lat, longitude: z.center_lng }}
+              anchor={{ x: 0.5, y: 0.5 }}
+              tracksViewChanges={track}
+              title={`Zona ${z.code}, ${z.city}`}
+              onPress={() => select(z.id)}
+            >
+              <View style={[styles.badge, { borderColor: COLORS[styleIndex(z.code)] }]}>
+                <T v="lg">{z.code}</T>
+              </View>
+            </Marker>
+          ))}
       </MapView>
 
       <View style={styles.top} pointerEvents="box-none">
@@ -234,6 +262,11 @@ export default function MapScreen() {
                 <T v="sm" color={t.color['text-muted']}>
                   {zone.name}
                 </T>
+                {lot && lot.zone_id === zone.id ? (
+                  <T v="xs" color={t.color.accent}>
+                    Parkiralište: {lot.lot_name} ({Math.round(lot.distance_m)} m)
+                  </T>
+                ) : null}
               </View>
               <Button title="Zatvori" variant="ghost" size="sm" onPress={() => setSelectedId(null)} />
             </View>
@@ -341,7 +374,9 @@ export default function MapScreen() {
                 onPress={() => {
                   select(item.id);
                   setPickerOpen(false);
-                  focusOn(item.center_lat, item.center_lng);
+                  if (item.center_lat != null && item.center_lng != null) {
+                    focusOn(item.center_lat, item.center_lng);
+                  }
                 }}
                 style={styles.listRow}
               >

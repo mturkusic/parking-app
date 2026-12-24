@@ -172,6 +172,11 @@ function SessionCard({
       </View>
       <T v="sm" color={t.color['text-muted']}>
         Zona {s.zone_code} · {s.zone_city} · {s.zone_name}
+        {s.parking_lot_name ? (
+        <T v="xs" color={t.color.accent} style={{ marginTop: 2 }}>
+          Parkiralište: {s.parking_lot_name}
+        </T>
+      ) : null}
       </T>
 
       {status === 'active' ? (

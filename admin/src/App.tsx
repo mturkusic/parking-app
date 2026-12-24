@@ -21,13 +21,13 @@ type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violat
 // Koje uloge vide koji tab. Prava ipak provodi baza, ovo je samo meni.
 const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'overview', label: 'Pregled', roles: ['admin', 'finance'] },
-  { id: 'payments', label: 'Uplate', roles: ['admin', 'finance'] },
+  { id: 'payments', label: 'Novčane transakcije', roles: ['admin', 'finance'] },
   { id: 'counter', label: 'Blagajna', roles: ['admin', 'cashier'] },
   { id: 'inspect', label: 'Kontrola', roles: ['admin', 'inspector'] },
-  { id: 'permits', label: 'Karte', roles: ['admin', 'finance'] },
-  { id: 'violations', label: 'Nalozi', roles: ['admin', 'finance'] },
+  { id: 'permits', label: 'Dugoročne karte', roles: ['admin', 'finance'] },
+  { id: 'violations', label: 'Prekršajni nalozi', roles: ['admin', 'finance'] },
   { id: 'shifts', label: 'Smjene', roles: ['admin', 'finance'] },
-  { id: 'pricing', label: 'Cjenovnik', roles: ['admin'] },
+  { id: 'pricing', label: 'Zone i cjenovnik', roles: ['admin'] },
   { id: 'staff', label: 'Osoblje', roles: ['admin'] },
 ];
 

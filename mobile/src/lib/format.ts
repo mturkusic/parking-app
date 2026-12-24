@@ -68,7 +68,8 @@ export function useNow(intervalMs = 1000): number {
 type Point = { latitude: number; longitude: number };
 
 /** Iz GeoJSON-a (Polygon ili MultiPolygon) uzima vanjske rubove za iscrtavanje na karti. */
-export function polygonsOf(geo: { type: string; coordinates: unknown }): Point[][] {
+export function polygonsOf(geo: { type: string; coordinates: unknown } | null | undefined): Point[][] {
+  if (!geo || !geo.type || !geo.coordinates) return [];
   const polys: number[][][][] =
     geo.type === 'Polygon'
       ? [geo.coordinates as number[][][]]
@@ -76,6 +77,6 @@ export function polygonsOf(geo: { type: string; coordinates: unknown }): Point[]
         ? (geo.coordinates as number[][][][])
         : [];
   return polys
-    .filter((p) => p.length > 0)
+    .filter((p) => Array.isArray(p) && p.length > 0 && Array.isArray(p[0]) && p[0].length >= 3)
     .map((p) => p[0].map(([lng, lat]) => ({ latitude: lat, longitude: lng })));
 }

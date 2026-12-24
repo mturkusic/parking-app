@@ -1,5 +1,10 @@
 import { supabase } from '@/lib/supabase';
-
+export type ParkingLotMatch = {
+  lot_id: string;
+  lot_name: string;
+  zone_id: string;
+  distance_m: number;
+};
 export type Tariff = {
   id: string;
   name: string;
@@ -40,7 +45,9 @@ export type ParkingSession = {
   zone_city: string;
   zone_code: string;
   zone_name: string;
+  parking_lot_name: string | null;
   receipt_number: string | null;
+  
 };
 
 const MESSAGES: Record<string, string> = {
@@ -88,6 +95,11 @@ export async function locateZone(lat: number, lng: number): Promise<string | nul
   return (id as string | null) ?? null;
 }
 
+export async function locateParkingLot(lat: number, lng: number): Promise<ParkingLotMatch | null> {
+  const rows = check(await supabase.rpc('locate_parking_lot', { p_lat: lat, p_lng: lng })) as ParkingLotMatch[] | null;
+  return rows && rows.length > 0 ? rows[0] : null;
+}
+
 export async function listVehicles(): Promise<Vehicle[]> {
   const res = await supabase
     .from('vehicles')
@@ -116,11 +128,13 @@ export async function startSession(
   vehicleId: string,
   tariffId: string,
   idempotencyKey: string,
+  parkingLotId?: string | null,
 ): Promise<string> {
   const res = await supabase.rpc('start_session', {
     p_vehicle_id: vehicleId,
     p_tariff_id: tariffId,
     p_idempotency_key: idempotencyKey,
+    p_parking_lot_id: parkingLotId ?? null,
   });
   return check(res) as string;
 }
