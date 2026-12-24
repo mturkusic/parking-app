@@ -14,6 +14,8 @@ import Inspect from './pages/Inspect';
 import Violations from './pages/Violations';
 
 type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'staff';
+const TAB_KEY = 'parking_active_tab';
+
 // Koje uloge vide koji tab. Prava ipak provodi baza, ovo je samo meni.
 const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'overview', label: 'Pregled', roles: ['admin', 'finance'] },
@@ -32,7 +34,14 @@ export default function App() {
   const [role, setRole] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(() => {
+    const saved = localStorage.getItem(TAB_KEY) as Tab | null;
+    return saved && TABS.some((t) => t.id === saved) ? saved : 'overview';
+  });
+
+  useEffect(() => {
+    localStorage.setItem(TAB_KEY, tab);
+  }, [tab]);
 
   useEffect(() => {
     if (!configured) { setReady(true); return; }
