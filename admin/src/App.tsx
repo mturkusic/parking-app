@@ -19,7 +19,13 @@ const mainRef = (el: HTMLElement | null) => (el ? watchTables(el) : undefined);
 
 type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'staff';
 
-// Koje uloge vide koji tab. Prava ipak provodi baza, ovo je samo meni.
+type Perm = {
+  module: string;
+  can_view: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+};
+
 const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'overview', label: 'Pregled', roles: ['admin', 'finance'] },
   { id: 'permits', label: 'Dugoročne karte', roles: ['admin', 'finance'] },
@@ -35,6 +41,7 @@ const TABS: { id: Tab; label: string; roles: string[] }[] = [
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole] = useState<string | null>(null);
+  const [perms, setPerms] = useState<Record<string, Perm> | null>(null);
   const [ready, setReady] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
@@ -47,13 +54,32 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setRole(null); setRoleError(null);
+    setRole(null);
+    setPerms(null);
+    setRoleError(null);
     if (!session) return;
-    supabase.from('profiles').select('role').eq('id', session.user.id).single()
-      .then(({ data, error }) => {
-        if (error || !data) setRoleError('Ne mogu pročitati ulogu naloga.');
-        else setRole(data.role as string);
-      });
+
+    Promise.all([
+      supabase.from('profiles').select('role').eq('id', session.user.id).single(),
+      supabase.rpc('my_permissions'),
+    ]).then(([profRes, permRes]) => {
+      if (profRes.error || !profRes.data) {
+        setRoleError('Ne mogu pročitati ulogu naloga.');
+        return;
+      }
+      setRole(profRes.data.role as string);
+
+      if (!permRes.error && Array.isArray(permRes.data) && permRes.data.length > 0) {
+        const map: Record<string, Perm> = {};
+        for (const p of permRes.data as Perm[]) {
+          map[p.module] = p;
+        }
+        setPerms(map);
+      } else {
+        // Fallback ako RPC nije dostupan
+        setPerms({});
+      }
+    });
   }, [session]);
 
   if (!configured) {
@@ -68,9 +94,18 @@ export default function App() {
   if (!ready) return <div className="page muted">Učitavanje…</div>;
   if (!session) return <Login />;
 
-  const tabs = role ? TABS.filter((t) => t.roles.includes(role)) : [];
+  const hasDynamicPerms = perms !== null && Object.keys(perms).length > 0;
+  const tabs = role
+    ? hasDynamicPerms
+      ? TABS.filter((t) => perms[t.id]?.can_view)
+      : TABS.filter((t) => t.roles.includes(role))
+    : [];
+
   const allowed = tabs.length > 0;
   const current: Tab | null = tabs.find((t) => t.id === tab)?.id ?? tabs[0]?.id ?? null;
+
+  const canManagePermits = role === 'admin' || Boolean(perms?.permits?.can_edit || perms?.permits?.can_delete);
+  const canManageViolations = role === 'admin' || Boolean(perms?.violations?.can_edit || perms?.violations?.can_delete);
 
   return (
     <div className="shell">
@@ -121,8 +156,8 @@ export default function App() {
           {current === 'payments' && <Payments />}
           {current === 'counter' && <Counter userId={session.user.id} />}
           {current === 'inspect' && <Inspect />}
-          {current === 'violations' && <Violations isAdmin={role === 'admin'} />}
-          {current === 'permits' && <Permits canCancel={role === 'admin'} />}
+          {current === 'violations' && <Violations isAdmin={canManageViolations} />}
+          {current === 'permits' && <Permits canCancel={canManagePermits} />}
           {current === 'shifts' && <Shifts />}
           {current === 'pricing' && <Pricing />}
           {current === 'staff' && <Staff userId={session.user.id} />}
