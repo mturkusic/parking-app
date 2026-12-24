@@ -8,18 +8,29 @@ import ViolationSheet from './ViolationSheet';
 
 type Row = ViolationRow & { inspector_email: string | null; paid_at: string | null; cancel_reason: string | null };
 const PAGE = 50;
+const STATUS_KEY = 'violations_filter_status';
+const PAGE_KEY = 'violations_filter_page';
 
 export default function Violations({ isAdmin }: { isAdmin: boolean }) {
   const { range, ui } = useRange();
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(0);
+  const [status, setStatus] = useState(() => sessionStorage.getItem(STATUS_KEY) ?? '');
+  const [page, setPage] = useState(() => {
+    const saved = Number(sessionStorage.getItem(PAGE_KEY));
+    return Number.isFinite(saved) && saved >= 0 ? saved : 0;
+  });
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
 
-  useEffect(() => { setPage(0); }, [range, status]);
+  useEffect(() => {
+    sessionStorage.setItem(STATUS_KEY, status);
+  }, [status]);
+
+  useEffect(() => {
+    sessionStorage.setItem(PAGE_KEY, String(page));
+  }, [page]);
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -52,7 +63,13 @@ export default function Violations({ isAdmin }: { isAdmin: boolean }) {
       {ui}
       <div className="toolbar" style={{ marginTop: 0 }}>
         <label className="field">Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(0);
+            }}
+          >
             <option value="">Svi</option><option value="issued">Izdati (neplaćeni)</option><option value="paid">Plaćeni</option><option value="cancelled">Poništeni</option>
           </select>
         </label>
