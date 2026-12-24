@@ -23,7 +23,10 @@ type PermitRow = {
 type PermitType = {
   id: string;
   name: string;
-  duration_days: number;
+  kind: string;
+  period_unit: string;
+  period_count: number;
+  city: string;
   price_cents: number;
   currency: string;
   active: boolean;
@@ -74,7 +77,10 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
 
   const loadMeta = useCallback(async () => {
     const [pt, z] = await Promise.all([
-      supabase.from('permit_types').select('id, name, duration_days, price_cents, currency, active, valid_days, valid_from_hour, valid_to_hour').order('name'),
+      supabase
+        .from('permit_types')
+        .select('id, name, kind, period_unit, period_count, city, price_cents, currency, active, valid_days, valid_from_hour, valid_to_hour')
+        .order('name'),
       supabase.from('zones').select('id, code, name').eq('active', true).order('code'),
     ]);
     if (pt.data) setTypes(pt.data as PermitType[]);
@@ -127,8 +133,6 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
   async function saveCategory(e: React.FormEvent) {
     e.preventDefault();
     if (!catName.trim()) { setError('Naziv usluge je obavezan.'); return; }
-    const mult = catPeriod === 'year' ? 365 : catPeriod === 'month' ? 30 : 1;
-    const durationDays = Math.max(1, Number(catQty) * mult);
     const priceCents = Math.round(Number(catPrice.replace(',', '.')) * 100);
     if (!Number.isFinite(priceCents) || priceCents < 0) {
       setError('Unesi ispravnu cijenu u KM.');
@@ -141,9 +145,15 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
       .from('permit_types')
       .insert({
         name: catName.trim(),
-        duration_days: durationDays,
+        kind: 'permit',
+        period_unit: catPeriod,
+        period_count: Math.max(1, Number(catQty)),
+        city: 'Tuzla',
+        zone_id: catZones.length === 1 ? catZones[0] : null,
         price_cents: priceCents,
         currency: 'BAM',
+        sold_online: true,
+        sold_at_counter: true,
         active: true,
         valid_days: catDays,
         valid_from_hour: catFromH,
@@ -172,7 +182,7 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
     setNotice('Nova kategorija dugoročne karte je dodana.');
     loadMeta();
   }
-
+  
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
