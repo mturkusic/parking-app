@@ -73,6 +73,19 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
   const [catZones, setCatZones] = useState<string[]>([]);
   const [savingCat, setSavingCat] = useState(false);
 
+  // Modal za izmjenu karte
+  const [editRow, setEditRow] = useState<PermitRow | null>(null);
+  const [editPlate, setEditPlate] = useState('');
+  const [editHolder, setEditHolder] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Modal za produženje karte
+  const [extRow, setExtRow] = useState<PermitRow | null>(null);
+  const [extDate, setExtDate] = useState('');
+  const [savingExt, setSavingExt] = useState(false);
+
   useEffect(() => { setPage(0); }, [q, status, typeFilter]);
 
   const loadMeta = useCallback(async () => {
@@ -110,6 +123,67 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
   }, [q, status, page, typeFilter]);
 
   useEffect(() => { load(); }, [load]);
+
+  function openEdit(r: PermitRow) {
+    setEditRow(r);
+    setEditPlate(r.plate);
+    setEditHolder(r.holder_label ?? '');
+    setEditPhone(r.phone ?? '');
+    setEditNote(r.note ?? '');
+    setError(null);
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editRow || !editPlate.trim()) return;
+    setSavingEdit(true);
+    setError(null);
+    const { error: err } = await supabase.rpc('admin_update_permit', {
+      p_permit_id: editRow.id,
+      p_plate: editPlate.trim(),
+      p_holder_label: editHolder.trim() || null,
+      p_phone: editPhone.trim() || null,
+      p_note: editNote.trim() || null,
+    });
+    setSavingEdit(false);
+    if (err) { setError(errorText(err, 'Ne mogu sačuvati izmjene.')); return; }
+    setEditRow(null);
+    setNotice('Karta je uspješno izmijenjena.');
+    load();
+  }
+
+  function openExtend(r: PermitRow) {
+    setExtRow(r);
+    const base = new Date(r.valid_to) > new Date() ? new Date(r.valid_to) : new Date();
+    const next = new Date(base);
+    next.setMonth(next.getMonth() + 1);
+    setExtDate(next.toISOString().slice(0, 16));
+    setError(null);
+  }
+
+  function addQuick(months: number) {
+    if (!extRow) return;
+    const base = new Date(extRow.valid_to) > new Date() ? new Date(extRow.valid_to) : new Date();
+    const next = new Date(base);
+    next.setMonth(next.getMonth() + months);
+    setExtDate(next.toISOString().slice(0, 16));
+  }
+
+  async function saveExtend(e: React.FormEvent) {
+    e.preventDefault();
+    if (!extRow || !extDate) return;
+    setSavingExt(true);
+    setError(null);
+    const { error: err } = await supabase.rpc('admin_extend_permit', {
+      p_permit_id: extRow.id,
+      p_new_valid_to: new Date(extDate).toISOString(),
+    });
+    setSavingExt(false);
+    if (err) { setError(errorText(err, 'Ne mogu produžiti kartu.')); return; }
+    setExtRow(null);
+    setNotice('Važenje karte je uspješno produženo.');
+    load();
+  }
 
   async function cancel(r: PermitRow) {
     const reason = window.prompt(`Poništiti kartu ${r.plate} (${r.type_name})?\nUpiši razlog:`);
@@ -196,7 +270,7 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
           <p className="muted">Upravljanje stalnim kartama po zonama i blokovima.</p>
         </div>
         {canCancel && (
-          <button className="btn" type="button" onClick={() => setCatOpen(true)}>
+          <button className="btn primary" type="button" onClick={() => setCatOpen(true)}>
             + Nova kategorija
           </button>
         )}
@@ -267,9 +341,13 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
                     <td>{r.phone ?? '—'}</td>
                     <td>{r.note ?? '—'}</td>
                     {canCancel && (
-                      <td>
+                      <td style={{ display: 'flex', gap: 6 }}>
+                        <button className="btn small" type="button" onClick={() => openEdit(r)}>Izmjena</button>
                         {r.status === 'active' && (
-                          <button className="btn small" onClick={() => cancel(r)}>Izbriši</button>
+                          <>
+                            <button className="btn small primary" type="button" onClick={() => openExtend(r)}>Produži</button>
+                            <button className="btn small danger" type="button" onClick={() => cancel(r)}>Izbriši</button>
+                          </>
                         )}
                       </td>
                     )}
@@ -286,6 +364,76 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
         <span className="muted">Stranica {page + 1}</span>
         <button className="btn small" disabled={rows.length < PAGE || loading} onClick={() => setPage((p) => p + 1)}>Sljedeća</button>
       </div>
+
+      {editRow && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 50,
+          }}
+        >
+          <form
+            onSubmit={saveEdit}
+            style={{
+              background: '#fff', borderRadius: 10, padding: 20, width: '100%', maxWidth: 440,
+              boxShadow: '0 20px 50px rgba(0,0,0,0.2)', display: 'grid', gap: 12,
+            }}
+          >
+            <h2 style={{ margin: 0 }}>Izmjena karte ({editRow.type_name})</h2>
+            <label className="field">Registarske oznake
+              <input value={editPlate} onChange={(e) => setEditPlate(e.target.value)} required />
+            </label>
+            <label className="field">Korisnik / Vlasnik
+              <input value={editHolder} onChange={(e) => setEditHolder(e.target.value)} />
+            </label>
+            <label className="field">Broj telefona
+              <input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+            </label>
+            <label className="field">Napomena / Broj predmeta
+              <input value={editNote} onChange={(e) => setEditNote(e.target.value)} />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+              <button className="btn small" type="button" onClick={() => setEditRow(null)}>Odustani</button>
+              <button className="btn primary" type="submit" disabled={savingEdit}>{savingEdit ? 'Čuvam…' : 'Sačuvaj'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {extRow && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 50,
+          }}
+        >
+          <form
+            onSubmit={saveExtend}
+            style={{
+              background: '#fff', borderRadius: 10, padding: 20, width: '100%', maxWidth: 420,
+              boxShadow: '0 20px 50px rgba(0,0,0,0.2)', display: 'grid', gap: 12,
+            }}
+          >
+            <h2 style={{ margin: 0 }}>Produženje karte: {extRow.plate}</h2>
+            <div className="muted" style={{ fontSize: 13 }}>
+              Trenutno važi do: <strong>{dateTime(extRow.valid_to)}</strong>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button className="btn small" type="button" onClick={() => addQuick(1)}>+1 mjesec</button>
+              <button className="btn small" type="button" onClick={() => addQuick(3)}>+3 mjeseca</button>
+              <button className="btn small" type="button" onClick={() => addQuick(6)}>+6 mjeseci</button>
+              <button className="btn small" type="button" onClick={() => addQuick(12)}>+1 godina</button>
+            </div>
+            <label className="field">Novi datum važenja do
+              <input type="datetime-local" value={extDate} onChange={(e) => setExtDate(e.target.value)} required />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+              <button className="btn small" type="button" onClick={() => setExtRow(null)}>Odustani</button>
+              <button className="btn primary" type="submit" disabled={savingExt}>{savingExt ? 'Produžujem…' : 'Potvrdi produženje'}</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {catOpen && (
         <div
@@ -370,7 +518,7 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
               <button className="btn small" type="button" onClick={() => setCatOpen(false)}>Odustani</button>
-              <button className="btn" type="submit" disabled={savingCat}>{savingCat ? 'Čuvam…' : 'Potvrdi unos'}</button>
+              <button className="btn primary" type="submit" disabled={savingCat}>{savingCat ? 'Čuvam…' : 'Potvrdi unos'}</button>
             </div>
           </form>
         </div>
