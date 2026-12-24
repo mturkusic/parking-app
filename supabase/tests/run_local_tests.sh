@@ -10,7 +10,7 @@ WORK=$(mktemp -d /var/tmp/parking-pgtest.XXXXXX); chmod 777 "$WORK"
 if [ "$(id -u)" = 0 ]; then as() { su postgres -c "$*"; }; else as() { bash -c "$*"; }; fi
 cleanup() { as "$PGBIN/pg_ctl -D $WORK/data -m fast stop >/dev/null 2>&1" || true; rm -rf "$WORK"; }
 trap cleanup EXIT
-as "$PGBIN/initdb -D $WORK/data -A trust >/dev/null"
+as "$PGBIN/initdb -D $WORK/data -U postgres -A trust >/dev/null"
 as "$PGBIN/pg_ctl -D $WORK/data -o '-p $PORT -k $WORK -c listen_addresses=' -l $WORK/log -w start >/dev/null"
 PSQL="psql -h $WORK -p $PORT -U postgres -v ON_ERROR_STOP=1 -q"
 $PSQL -f "$HERE/stubs.sql"
