@@ -11,22 +11,39 @@ type Verdict = { valid: boolean; source: string; valid_until: string | null; pla
 
 const SOURCE: Record<string, string> = { session: 'plaćena parking sesija', permit: 'pretplatna karta' };
 
-function loadZone(): string {
-  try { return localStorage.getItem('parking.zone') ?? ''; } catch { return ''; }
+function loadStr(key: string): string {
+  try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
 }
-function saveZone(id: string) {
-  try { localStorage.setItem('parking.zone', id); } catch { /* nije bitno */ }
+function saveStr(key: string, val: string) {
+  try {
+    if (val) localStorage.setItem(key, val);
+    else localStorage.removeItem(key);
+  } catch { /* nije bitno */ }
+}
+function loadVerdict(): Verdict | null {
+  try {
+    const raw = localStorage.getItem('parking.verdict');
+    return raw ? (JSON.parse(raw) as Verdict) : null;
+  } catch {
+    return null;
+  }
+}
+function saveVerdict(v: Verdict | null) {
+  try {
+    if (v) localStorage.setItem('parking.verdict', JSON.stringify(v));
+    else localStorage.removeItem('parking.verdict');
+  } catch { /* nije bitno */ }
 }
 
 export default function Inspect() {
   const [zones, setZones] = useState<Zone[]>([]);
   const [types, setTypes] = useState<VType[]>([]);
   const [mine, setMine] = useState<ViolationRow[]>([]);
-  const [zoneId, setZoneId] = useState(loadZone());
-  const [plate, setPlate] = useState('');
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [zoneId, setZoneId] = useState(() => loadStr('parking.zone'));
+  const [plate, setPlate] = useState(() => loadStr('parking.plate'));
+  const [verdict, setVerdict] = useState<Verdict | null>(loadVerdict);
   const [typeId, setTypeId] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(() => loadStr('parking.note'));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -53,9 +70,26 @@ export default function Inspect() {
     loadMine();
   }, [loadMine]);
 
+  useEffect(() => { saveStr('parking.zone', zoneId); }, [zoneId]);
+  useEffect(() => { saveStr('parking.plate', plate); }, [plate]);
+  useEffect(() => { saveStr('parking.note', note); }, [note]);
+  useEffect(() => { saveVerdict(verdict); }, [verdict]);
+
   const pl = normalizePlate(plate);
   const type = types.find((t) => t.id === typeId);
   const resetVerdict = () => { setVerdict(null); setNotice(null); key.current = newKey(); };
+
+  function clearAll() {
+    setPlate('');
+    setNote('');
+    setVerdict(null);
+    setError(null);
+    setNotice(null);
+    saveStr('parking.plate', '');
+    saveStr('parking.note', '');
+    saveVerdict(null);
+    key.current = newKey();
+  }
 
   async function check(e: React.FormEvent) {
     e.preventDefault(); setError(null); setNotice(null);
@@ -96,7 +130,7 @@ export default function Inspect() {
       <form className="panel" onSubmit={check}>
         <div className="formgrid">
           <label className="field">Zona
-            <select value={zoneId} onChange={(e) => { setZoneId(e.target.value); saveZone(e.target.value); resetVerdict(); }}>
+            <select value={zoneId} onChange={(e) => { setZoneId(e.target.value); resetVerdict(); }}>
               {zones.map((z) => <option key={z.id} value={z.id}>{z.code} · {z.name}</option>)}
             </select>
           </label>
@@ -106,6 +140,9 @@ export default function Inspect() {
             {plate && <span className="hint">Provjerava se kao: <strong>{pl || '—'}</strong></span>}
           </label>
           <button className="btn primary" type="submit" disabled={busy || !plate.trim()}>{busy && !verdict ? 'Provjera…' : 'Provjeri'}</button>
+          {(plate || verdict || note) && (
+            <button className="btn" type="button" onClick={clearAll} disabled={busy}>Očisti</button>
+          )}
         </div>
       </form>
 

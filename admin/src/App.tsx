@@ -50,15 +50,17 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  const userId = session?.user.id ?? null;
+
   useEffect(() => {
     setRole(null); setRoleError(null);
-    if (!session) return;
-    supabase.from('profiles').select('role').eq('id', session.user.id).single()
+    if (!userId) return;
+    supabase.from('profiles').select('role').eq('id', userId).single()
       .then(({ data, error }) => {
         if (error || !data) setRoleError('Ne mogu pročitati ulogu naloga.');
         else setRole(data.role as string);
       });
-  }, [session]);
+  }, [userId]);
 
   if (!configured) {
     return (
