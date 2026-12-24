@@ -7,6 +7,14 @@ import type { PaymentRow, SummaryRow } from '../lib/types';
 
 type ReportType = 'detailed' | 'payments' | 'violations' | 'shifts';
 
+type PaymentExt = PaymentRow & {
+  cashier_email?: string | null;
+  inspector_email?: string | null;
+  user_email?: string | null;
+  description?: string | null;
+  kind?: string | null;
+};
+
 type ShiftRow = {
   id: string;
   cashier_email: string | null;
@@ -25,9 +33,16 @@ type ViolationFull = ViolationRow & {
   cancel_reason: string | null;
 };
 
+type TotalsBucket = {
+  cash: number;
+  card: number;
+  virman: number;
+  total: number;
+};
+
 const REPORT_OPTIONS: { id: ReportType; label: string; desc: string }[] = [
-  { id: 'detailed', label: 'Detaljan izvještaj (zbirni + uplate)', desc: 'Ukupni prihod, gotovina/kartica i lista uplata za period.' },
-  { id: 'payments', label: 'Novčane transakcije', desc: 'Pregled svih naplata po datumu, kanalu i načinu plaćanja.' },
+  { id: 'detailed', label: 'Detaljan izvještaj (zbirni + uplate)', desc: 'Ukupni prihod, zbirovi po korisniku i lista uplata za period.' },
+  { id: 'payments', label: 'Novčane transakcije', desc: 'Pregled svih naplata po korisniku, datumu i načinu plaćanja.' },
   { id: 'violations', label: 'Prekršajni nalozi', desc: 'Izdati, plaćeni i poništeni nalozi za izabrani period.' },
   { id: 'shifts', label: 'Blagajničke smjene', desc: 'Otvorene i zatvorene smjene sa razlikama gotovine.' },
 ];
@@ -48,13 +63,44 @@ function formatDateBs(isoDate: string) {
   return `${d}.${m}.${y}.`;
 }
 
+function getPaymentUser(p: PaymentExt): string {
+  return (
+    p.cashier_email ||
+    p.user_email ||
+    p.inspector_email ||
+    (p.channel === 'app' ? 'Aplikacija (Online)' : p.channel === 'web' ? 'Web (Online)' : 'Blagajna')
+  );
+}
+
+function getMethodKey(method: string | null | undefined): 'cash' | 'card' | 'virman' {
+  const m = (method ?? '').toLowerCase();
+  if (m === 'cash' || m === 'gotovina') return 'cash';
+  if (m === 'transfer' || m === 'virman' || m === 'bank') return 'virman';
+  return 'card';
+}
+
+function getPaymentDesc(p: PaymentExt): string {
+  const parts: string[] = [];
+  if (p.receipt_number) parts.push(p.receipt_number);
+  if (p.plate) parts.push(p.plate);
+  if (p.description) parts.push(p.description);
+  return parts.length > 0 ? parts.join(' / ') : '—';
+}
+
+function getPaymentType(p: PaymentExt): string {
+  if (p.kind === 'violation') return 'Prekršajni nalog';
+  if (p.kind === 'permit') return 'Dugoročna karta';
+  if (p.kind === 'session') return 'Parking sesija';
+  return CHANNEL_LABEL[p.channel] ?? p.channel;
+}
+
 export default function Reports() {
   const [reportType, setReportType] = useState<ReportType>('detailed');
   const [fromDate, setFromDate] = useState(monthStartStr());
   const [toDate, setToDate] = useState(todayStr());
 
   const [summary, setSummary] = useState<SummaryRow | null>(null);
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const [payments, setPayments] = useState<PaymentExt[]>([]);
   const [violations, setViolations] = useState<ViolationFull[]>([]);
   const [shifts, setShifts] = useState<ShiftRow[]>([]);
 
@@ -82,7 +128,7 @@ export default function Reports() {
         setError(errorText(sRes.error ?? pRes.error, 'Ne mogu učitati podatke za izvještaj.'));
       } else {
         setSummary((sRes.data as SummaryRow[])[0] ?? null);
-        setPayments((pRes.data as PaymentRow[]) ?? []);
+        setPayments((pRes.data as PaymentExt[]) ?? []);
       }
     } else if (reportType === 'violations') {
       const { data, error: e } = await supabase.rpc('staff_violations', {
@@ -114,6 +160,30 @@ export default function Reports() {
 
   const activeOption = REPORT_OPTIONS.find((o) => o.id === reportType)!;
 
+  // Grupisani zbirovi po korisniku (blagajniku) + ukupno za sve korisnike
+  const paymentTotals = useMemo(() => {
+    const byUser: Record<string, TotalsBucket> = {};
+    const grand: TotalsBucket = { cash: 0, card: 0, virman: 0, total: 0 };
+
+    for (const p of payments) {
+      if (p.status !== 'succeeded' && p.status !== 'paid') continue;
+      const user = getPaymentUser(p);
+      if (!byUser[user]) {
+        byUser[user] = { cash: 0, card: 0, virman: 0, total: 0 };
+      }
+      const amt = Number(p.amount_cents ?? 0);
+      const mKey = getMethodKey(p.method);
+      byUser[user][mKey] += amt;
+      byUser[user].total += amt;
+
+      grand[mKey] += amt;
+      grand.total += amt;
+    }
+
+    const users = Object.entries(byUser).sort((a, b) => a[0].localeCompare(b[0]));
+    return { users, grand };
+  }, [payments]);
+
   const vStats = useMemo(() => {
     let issued = 0, paid = 0, cancelled = 0, paidSum = 0, issuedSum = 0;
     for (const v of violations) {
@@ -136,15 +206,14 @@ export default function Reports() {
 
   function exportCsv() {
     if (reportType === 'detailed' || reportType === 'payments') {
-      const head = ['Datum', 'Račun', 'Tablica', 'Kanal', 'Način', 'Iznos KM', 'Status'];
+      const head = ['Korisnik (blagajnik)', 'Datum naplate', 'Iznos naplate KM', 'Vrsta', 'Broj naloga/opis', 'Tip'];
       const body = payments.map((p) => [
+        getPaymentUser(p),
         dateTime(p.created_at),
-        p.receipt_number ?? '',
-        p.plate ?? '',
-        CHANNEL_LABEL[p.channel] ?? p.channel,
-        p.method ? (METHOD_LABEL[p.method] ?? p.method) : '',
         (p.amount_cents / 100).toFixed(2).replace('.', ','),
-        p.status,
+        p.method ? (METHOD_LABEL[p.method] ?? p.method) : '—',
+        getPaymentDesc(p),
+        getPaymentType(p),
       ]);
       download(`izvjestaj-uplate-${fromDate}_${toDate}.csv`, toCsv([head, ...body]));
     } else if (reportType === 'violations') {
@@ -179,13 +248,13 @@ export default function Reports() {
       <style>{`
         .reports-grid {
           display: grid;
-          grid-template-columns: 320px 1fr;
+          grid-template-columns: 300px minmax(0, 1fr);
           gap: 18px;
           align-items: start;
         }
         .a4-desk {
           background: #e2e8f0;
-          padding: 18px;
+          padding: 16px;
           border-radius: 8px;
           overflow-x: auto;
         }
@@ -196,80 +265,121 @@ export default function Reports() {
           max-width: 210mm;
           min-height: 297mm;
           margin: 0 auto;
-          padding: 18mm 16mm;
+          padding: 14mm 12mm;
           box-shadow: 0 8px 30px rgba(15, 23, 42, 0.16);
           box-sizing: border-box;
-          font-size: 12px;
-          line-height: 1.4;
+          font-size: 11.5px;
+          line-height: 1.35;
+          overflow: hidden;
         }
         .a4-header {
           border-bottom: 2px solid #0f172a;
-          padding-bottom: 10px;
-          margin-bottom: 14px;
+          padding-bottom: 8px;
+          margin-bottom: 12px;
           display: flex;
           justify-content: space-between;
-          gap: 12px;
+          gap: 10px;
           align-items: flex-end;
         }
         .a4-title {
-          font-size: 17px;
+          font-size: 15.5px;
           font-weight: 800;
-          margin: 12px 0 4px;
+          margin: 10px 0 3px;
           text-align: center;
           text-transform: uppercase;
         }
         .a4-sub {
           text-align: center;
-          font-size: 12.5px;
+          font-size: 11.5px;
           color: #334155;
-          margin: 0 0 16px;
+          margin: 0 0 14px;
         }
         .a4-kpi {
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 8px;
-          margin-bottom: 16px;
+          margin-bottom: 14px;
         }
         .a4-kpi-box {
           border: 1px solid #cbd5e1;
           border-radius: 4px;
-          padding: 8px 10px;
+          padding: 7px 9px;
           background: #f8fafc;
         }
-        .a4-kpi-box .k-lbl { font-size: 10px; color: #475569; text-transform: uppercase; font-weight: 700; }
-        .a4-kpi-box .k-val { font-size: 14px; font-weight: 800; margin-top: 2px; color: #0f172a; }
+        .a4-kpi-box .k-lbl { font-size: 9.5px; color: #475569; text-transform: uppercase; font-weight: 700; }
+        .a4-kpi-box .k-val { font-size: 13px; font-weight: 800; margin-top: 2px; color: #0f172a; }
         .a4-table {
           width: 100%;
+          table-layout: fixed;
           border-collapse: collapse;
-          font-size: 11px;
+          font-size: 10.5px;
         }
         .a4-table th, .a4-table td {
           border: 1px solid #cbd5e1;
-          padding: 5px 6px;
+          padding: 4px 5px;
           text-align: left;
+          vertical-align: top;
+          word-break: break-word;
+          overflow-wrap: anywhere;
         }
         .a4-table th {
           background: #f1f5f9;
           font-weight: 700;
+          font-size: 10px;
         }
-        .a4-table .num { text-align: right; white-space: nowrap; }
-        .a4-sign {
-          margin-top: 32px;
+        .a4-table .num {
+          text-align: right;
+          white-space: nowrap;
+        }
+        .a4-totals-wrap {
+          margin-top: 16px;
           display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 40px;
-          font-size: 11.5px;
+          gap: 10px;
+          page-break-inside: avoid;
         }
-        .a4-sign-line {
-          border-top: 1px solid #0f172a;
-          margin-top: 34px;
-          padding-top: 4px;
+        .a4-total-box {
+          border: 1px solid #94a3b8;
+          border-radius: 4px;
+          padding: 8px 10px;
+          background: #f8fafc;
+        }
+        .a4-total-box.grand {
+          border: 2px solid #0f172a;
+          background: #e2e8f0;
+        }
+        .a4-total-title {
+          font-weight: 800;
+          font-size: 11px;
+          margin-bottom: 5px;
+          text-transform: uppercase;
+        }
+        .a4-total-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 8px;
+          font-size: 11px;
+        }
+        .a4-total-item span {
+          display: block;
+          font-size: 9.5px;
+          color: #475569;
+        }
+        .a4-total-item strong {
+          font-size: 12px;
+        }
+        .a4-footer {
+          margin-top: 28px;
+          padding-top: 8px;
+          border-top: 1px solid #94a3b8;
           text-align: center;
+          font-weight: 700;
+          font-size: 11px;
+          color: #0f172a;
         }
         @media (max-width: 1024px) {
           .reports-grid { grid-template-columns: 1fr; }
-          .a4-paper { padding: 14px; min-height: auto; }
-          .a4-kpi { grid-template-columns: repeat(2, 1fr); }
+          .a4-paper { padding: 12px; min-height: auto; }
+          .a4-kpi, .a4-total-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         @media print {
           body * { visibility: hidden; }
@@ -283,7 +393,7 @@ export default function Reports() {
             max-width: none;
             min-height: auto;
             box-shadow: none;
-            padding: 12mm;
+            padding: 10mm;
             margin: 0;
           }
         }
@@ -349,10 +459,10 @@ export default function Reports() {
           <div className="a4-paper">
             <div className="a4-header">
               <div>
-                <div style={{ fontWeight: 800, fontSize: 13 }}>JKP „Saobraćaj i komunikacije-Tuzla“ d.o.o.</div>
-                <div style={{ fontSize: 11, color: '#475569' }}>Služba naplate i kontrole parkinga · Tuzla</div>
+                <div style={{ fontWeight: 800, fontSize: 13 }}>JKP Saobraćaj i komunikacije doo Tuzla</div>
+                <div style={{ fontSize: 10.5, color: '#475569' }}>Služba naplate i kontrole parkinga</div>
               </div>
-              <div style={{ textAlign: 'right', fontSize: 10.5, color: '#475569' }}>
+              <div style={{ textAlign: 'right', fontSize: 10, color: '#475569' }}>
                 <div>Datum ispisa: {dateTime(generatedAt)}</div>
                 <div>Format: A4</div>
               </div>
@@ -377,45 +487,76 @@ export default function Reports() {
                     </div>
                     <div className="a4-kpi-box">
                       <div className="k-lbl">Gotovina</div>
-                      <div className="k-val">{money(Number(summary.cash_cents))}</div>
+                      <div className="k-val">{money(paymentTotals.grand.cash)}</div>
                     </div>
                     <div className="a4-kpi-box">
                       <div className="k-lbl">Kartica</div>
-                      <div className="k-val">{money(Number(summary.card_cents))}</div>
+                      <div className="k-val">{money(paymentTotals.grand.card)}</div>
                     </div>
                   </div>
                 )}
 
                 <table className="a4-table">
+                  <colgroup>
+                    <col style={{ width: '21%' }} />
+                    <col style={{ width: '16%' }} />
+                    <col style={{ width: '13%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '22%' }} />
+                    <col style={{ width: '16%' }} />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th>#</th>
-                      <th>Datum i vrijeme</th>
-                      <th>Račun</th>
-                      <th>Tablica</th>
-                      <th>Kanal</th>
-                      <th>Način</th>
-                      <th className="num">Iznos</th>
+                      <th>Korisnik (blagajnik)</th>
+                      <th>Datum naplate</th>
+                      <th className="num">Iznos naplate</th>
+                      <th>Vrsta</th>
+                      <th>Broj naloga/opis</th>
+                      <th>Tip</th>
                     </tr>
                   </thead>
                   <tbody>
                     {payments.length === 0 ? (
-                      <tr><td colSpan={7} style={{ textAlign: 'center', color: '#64748b' }}>Nema uplata u izabranom periodu.</td></tr>
+                      <tr><td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>Nema uplata u izabranom periodu.</td></tr>
                     ) : (
-                      payments.map((p, i) => (
+                      payments.map((p) => (
                         <tr key={p.id}>
-                          <td>{i + 1}</td>
+                          <td>{getPaymentUser(p)}</td>
                           <td>{dateTime(p.created_at)}</td>
-                          <td>{p.receipt_number ?? '—'}</td>
-                          <td><strong>{p.plate ?? '—'}</strong></td>
-                          <td>{CHANNEL_LABEL[p.channel] ?? p.channel}</td>
+                          <td className="num"><strong>{money(p.amount_cents, p.currency)}</strong></td>
                           <td>{p.method ? (METHOD_LABEL[p.method] ?? p.method) : '—'}</td>
-                          <td className="num">{money(p.amount_cents, p.currency)}</td>
+                          <td>{getPaymentDesc(p)}</td>
+                          <td>{getPaymentType(p)}</td>
                         </tr>
                       ))
                     )}
                   </tbody>
                 </table>
+
+                {/* ZBIROVI PO KORISNIKU I UKUPNO ZA SVE KORISNIKE */}
+                <div className="a4-totals-wrap">
+                  {paymentTotals.users.map(([user, t]) => (
+                    <div className="a4-total-box" key={user}>
+                      <div className="a4-total-title">Ukupno za korisnika: {user}</div>
+                      <div className="a4-total-grid">
+                        <div className="a4-total-item"><span>Gotovina</span><strong>{money(t.cash)}</strong></div>
+                        <div className="a4-total-item"><span>Kartica</span><strong>{money(t.card)}</strong></div>
+                        <div className="a4-total-item"><span>Virman</span><strong>{money(t.virman)}</strong></div>
+                        <div className="a4-total-item"><span>UKUPNO</span><strong>{money(t.total)}</strong></div>
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="a4-total-box grand">
+                    <div className="a4-total-title">Ukupno za sve korisnike</div>
+                    <div className="a4-total-grid">
+                      <div className="a4-total-item"><span>Gotovina</span><strong>{money(paymentTotals.grand.cash)}</strong></div>
+                      <div className="a4-total-item"><span>Kartica</span><strong>{money(paymentTotals.grand.card)}</strong></div>
+                      <div className="a4-total-item"><span>Virman</span><strong>{money(paymentTotals.grand.virman)}</strong></div>
+                      <div className="a4-total-item"><span>UKUPNO</span><strong>{money(paymentTotals.grand.total)}</strong></div>
+                    </div>
+                  </div>
+                </div>
               </>
             )}
 
@@ -441,6 +582,15 @@ export default function Reports() {
                 </div>
 
                 <table className="a4-table">
+                  <colgroup>
+                    <col style={{ width: '16%' }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '9%' }} />
+                    <col style={{ width: '23%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '13%' }} />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Broj</th>
@@ -495,6 +645,15 @@ export default function Reports() {
                 </div>
 
                 <table className="a4-table">
+                  <colgroup>
+                    <col style={{ width: '22%' }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '12%' }} />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Blagajnik</th>
@@ -527,9 +686,8 @@ export default function Reports() {
               </>
             )}
 
-            <div className="a4-sign">
-              <div className="a4-sign-line">Izvještaj sastavio / blagajnik</div>
-              <div className="a4-sign-line">Odgovorno lice / rukovodilac</div>
+            <div className="a4-footer">
+              JKP Saobraćaj i komunikacije doo Tuzla
             </div>
           </div>
         </div>
