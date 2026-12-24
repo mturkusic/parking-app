@@ -20,19 +20,46 @@ type Sale = {
 type CloseResult = { expected_cents: number; counted_cents: number; difference_cents: number };
 
 function printReceipt(title: string, lines: [string, string][]) {
-  const w = window.open('', '_blank', 'width=420,height=680');
+  const w = window.open('', '_blank', 'width=360,height=680');
   if (!w) return;
 
-  const amountLine = lines.find(([k]) => k.toLowerCase().includes('iznos'));
-  const otherLines = lines.filter(([k]) => !k.toLowerCase().includes('iznos'));
+  const getVal = (keyPart: string) =>
+    lines.find(([k]) => k.toLowerCase().includes(keyPart.toLowerCase()))?.[1] ?? '—';
 
-  const rowsHtml = otherLines
+  const receiptNo = getVal('račun');
+  const timeStr = getVal('vrijeme');
+  const methodStr = getVal('način');
+  const amountStr = getVal('iznos');
+  const plateStr = getVal('tablica');
+  const serviceStr =
+    lines.find(([k]) => ['vrsta karte', 'usluga', 'prekršaj'].includes(k.toLowerCase()))?.[1] ?? title;
+
+  // Izvlačenje broja za automatski izračun PDV 17% (informativno)
+  const numericAmount = parseFloat(
+    amountStr.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'),
+  );
+  const hasNum = !Number.isNaN(numericAmount) && numericAmount > 0;
+  const baseNet = hasNum ? numericAmount / 1.17 : 0;
+  const vat = hasNum ? numericAmount - baseNet : 0;
+  const fmt = (n: number) => `${n.toFixed(2).replace('.', ',')} KM`;
+
+  const extraLines = lines.filter(
+    ([k]) =>
+      ![
+        'račun',
+        'vrijeme',
+        'način plaćanja',
+        'iznos',
+        'tablica',
+        'vrsta karte',
+        'usluga',
+        'prekršaj',
+      ].includes(k.toLowerCase()),
+  );
+
+  const extraHtml = extraLines
     .map(
-      ([k, v]) => `
-        <tr>
-          <td class="lbl">${k}</td>
-          <td class="val">${v}</td>
-        </tr>`,
+      ([k, v]) => `<div class="row"><span>${k}:</span><span>${v}</span></div>`,
     )
     .join('');
 
@@ -44,147 +71,122 @@ function printReceipt(title: string, lines: [string, string][]) {
   <style>
     * { box-sizing: border-box; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      background: #f1f5f9;
+      font-family: "Courier New", Courier, monospace;
+      background: #e5e7eb;
       margin: 0;
-      padding: 20px 10px;
-      color: #0f172a;
-    }
-    .receipt {
-      background: #fff;
-      width: 100%;
-      max-width: 340px;
-      margin: 0 auto;
-      padding: 22px 18px;
-      border-radius: 8px;
-      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
-      border-top: 4px solid #c9642f;
-    }
-    .org {
-      text-align: center;
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: 0.2px;
-      margin: 0;
-      color: #0f172a;
-    }
-    .sub {
-      text-align: center;
-      font-size: 11px;
-      color: #475569;
-      margin: 3px 0 0;
-    }
-    .doc-title {
-      text-align: center;
+      padding: 16px 8px;
+      color: #000;
       font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
-      background: #f1f5f9;
-      color: #1e293b;
-      padding: 6px 8px;
-      border-radius: 4px;
-      margin: 14px 0 12px;
+      line-height: 1.35;
     }
-    table {
+    .paper {
       width: 100%;
-      border-collapse: collapse;
-      font-size: 12.5px;
+      max-width: 300px; /* ~80mm termalni papir */
+      margin: 0 auto;
+      background: #fff;
+      padding: 14px 12px 18px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.12);
     }
-    td {
-      padding: 6px 0;
-      border-bottom: 1px dashed #cbd5e1;
-      vertical-align: top;
+    .center { text-align: center; }
+    .bold { font-weight: 700; }
+    .upper { text-transform: uppercase; }
+    .sep {
+      border: none;
+      border-top: 1px dashed #000;
+      margin: 7px 0;
     }
-    tr:last-child td { border-bottom: none; }
-    .lbl {
-      color: #475569;
-      padding-right: 10px;
-      white-space: nowrap;
+    .sep-double {
+      border: none;
+      border-top: 2px solid #000;
+      margin: 7px 0;
     }
-    .val {
-      text-align: right;
-      font-weight: 700;
-      color: #0f172a;
-      word-break: break-word;
-    }
-    .total-box {
-      margin-top: 12px;
-      padding: 10px 12px;
-      background: #dce4f5;
-      border: 1px solid #1d4e89;
-      border-radius: 6px;
+    .row {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      gap: 8px;
+      margin: 2px 0;
     }
-    .total-box .t-lbl {
-      font-size: 12px;
+    .row span:last-child { text-align: right; }
+    .total {
+      font-size: 15px;
       font-weight: 700;
-      color: #1d4e89;
-      text-transform: uppercase;
+      margin: 4px 0;
     }
-    .total-box .t-val {
-      font-size: 18px;
-      font-weight: 800;
-      color: #0f172a;
-    }
-    .foot {
-      margin-top: 16px;
-      padding-top: 10px;
-      border-top: 1px solid #e2e8f0;
+    .small { font-size: 10.5px; }
+    .demo-box {
+      margin-top: 10px;
+      padding: 5px;
+      border: 1px dashed #000;
       text-align: center;
       font-size: 10.5px;
-      color: #64748b;
-      line-height: 1.45;
-    }
-    .note {
-      margin-top: 6px;
-      font-weight: 600;
-      color: #b45309;
+      font-weight: 700;
     }
     @media print {
-      body {
-        background: #fff;
-        padding: 0;
-      }
-      .receipt {
+      body { background: #fff; padding: 0; }
+      .paper {
         max-width: 100%;
         box-shadow: none;
-        border-radius: 0;
-        border-top: 2px solid #000;
-        padding: 10px 6px;
-      }
-      .total-box {
-        background: #f8fafc;
-        border-color: #000;
+        padding: 4px 2px;
       }
     }
   </style>
 </head>
 <body>
-  <div class="receipt">
-    <p class="org">JKP „Saobraćaj i komunikacije-Tuzla“ d.o.o.</p>
-    <p class="sub">Tuzla · Služba naplate parkinga</p>
+  <div class="paper">
+    <div class="center bold">JKP „SAOBRAĆAJ I KOMUNIKACIJE-TUZLA“</div>
+    <div class="center">d.o.o. Tuzla</div>
+    <div class="center small">Tuzla, Bosna i Hercegovina</div>
+    <div class="center small">Blagajna — Služba naplate parkinga</div>
 
-    <div class="doc-title">${title}</div>
+    <hr class="sep" />
+    <div class="center bold upper">FISKALNI RAČUN (PROBNI)</div>
+    <div class="center small">${title}</div>
+    <hr class="sep" />
 
-    <table>
-      ${rowsHtml}
-    </table>
+    <div class="row"><span>Datum/vrijeme:</span><span>${timeStr}</span></div>
+    <div class="row"><span>Broj računa:</span><span>${receiptNo}</span></div>
+    <div class="row"><span>Tablica:</span><span class="bold">${plateStr}</span></div>
+    ${extraHtml}
+
+    <hr class="sep" />
+    <div class="bold">${serviceStr}</div>
+    <div class="row">
+      <span>1,00 x ${amountStr}</span>
+      <span class="bold">${amountStr} E</span>
+    </div>
+    <hr class="sep" />
 
     ${
-      amountLine
-        ? `<div class="total-box">
-            <span class="t-lbl">${amountLine[0]}</span>
-            <span class="t-val">${amountLine[1]}</span>
-          </div>`
+      hasNum
+        ? `
+      <div class="row small"><span>OSNOVICA (E 17%):</span><span>${fmt(baseNet)}</span></div>
+      <div class="row small"><span>PDV (E 17%):</span><span>${fmt(vat)}</span></div>
+      <hr class="sep" />
+    `
         : ''
     }
 
-    <div class="foot">
-      Hvala na povjerenju!
-      <div class="note">Probni način — dokument nije fiskaliziran.</div>
+    <div class="row total">
+      <span>UKUPNO:</span>
+      <span>${amountStr}</span>
+    </div>
+    <div class="row">
+      <span>${methodStr.toUpperCase()}:</span>
+      <span>${amountStr}</span>
+    </div>
+    <div class="row small">
+      <span>POVRAT:</span>
+      <span>0,00 KM</span>
+    </div>
+
+    <hr class="sep-double" />
+    <div class="center small">IBFM: PROBNI-000000</div>
+    <div class="center small">BF: ${receiptNo !== '—' ? receiptNo : '000001'}</div>
+    <div class="center small" style="margin-top:6px;">HVALA NA POSJETI!</div>
+
+    <div class="demo-box">
+      NEFISKALIZIRANI PROBNI ISPIS<br/>
+      Dokument nije fiskaliziran.
     </div>
   </div>
   <script>
