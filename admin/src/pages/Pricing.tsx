@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase';
 import { errorText } from '../lib/errors';
 import { centsToInput, money, parseMoney } from '../lib/format';
 
+type TabKey = 'zones' | 'lots' | 'tariffs' | 'permits' | 'violations';
+
 type Zone = {
   id: string;
   city: string;
@@ -39,6 +41,7 @@ const KINDS: Record<string, { label: string; unit: string }> = {
 const UNIT_LABEL: Record<string, string> = { day: 'dan', month: 'mjesec', year: 'godina', minute: 'min' };
 
 export default function Pricing() {
+  const [tab, setTab] = useState<TabKey>('zones');
   const [zones, setZones] = useState<Zone[]>([]);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [types, setTypes] = useState<PType[]>([]);
@@ -68,54 +71,149 @@ export default function Pricing() {
   const done = (msg: string) => { setError(null); setNotice(msg); load(); };
   const fail = (e: { message?: string }) => { setNotice(null); setError(errorText(e)); };
 
+  const tabs: { key: TabKey; label: string; count: number }[] = [
+    { key: 'zones', label: 'Zone', count: zones.length },
+    { key: 'lots', label: 'Parkirališta', count: lots.length },
+    { key: 'tariffs', label: 'Tarife', count: tariffs.length },
+    { key: 'permits', label: 'Vrste karata', count: types.length },
+    { key: 'violations', label: 'Vrste prekršaja', count: vtypes.length },
+  ];
+
   return (
     <>
-      <h1>Cjenovnik</h1>
-      <p className="muted">Izmjena cijena važi samo za nove kupovine. Postojeće sesije i karte ostaju kako su plaćene. Svaka izmjena ostaje u evidenciji radnji.</p>
+      <h1>Zone i cjenovnik</h1>
+      <p className="muted">
+        Izmjena cijena važi samo za nove kupovine. Postojeće sesije i karte ostaju kako su plaćene.
+        Svaka izmjena ostaje u evidenciji radnji.
+      </p>
+
+      {/* Navigacija po tabovima */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '14px 0 18px', borderBottom: '1px solid #cbd5e1', paddingBottom: 10 }}>
+        {tabs.map((t) => {
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              className={`btn ${active ? 'primary' : ''}`}
+              onClick={() => { setTab(t.key); setError(null); setNotice(null); }}
+              style={!active ? { background: '#fff', color: '#0f172a', borderColor: '#cbd5e1' } : undefined}
+            >
+              {t.label} <span style={{ opacity: 0.85, fontWeight: 400 }}>({t.count})</span>
+            </button>
+          );
+        })}
+      </div>
+
       {error && <div className="error" role="alert">{error}</div>}
       {notice && <div className="success" role="status">{notice}</div>}
 
-      <h2>Zone</h2>
-      <div className="tablewrap"><table>
-        <thead><tr><th>Oznaka</th><th>Grad</th><th>Naziv</th><th>Boja</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Aktivna</th><th></th></tr></thead>
-        <tbody>{zones.map((z) => <ZoneRow key={z.id} z={z} onDone={done} onFail={fail} />)}</tbody>
-      </table></div>
-      <NewZone defaultCity={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
+      {tab === 'zones' && (
+        <>
+          <h2>Zone</h2>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr><th>Oznaka</th><th>Grad</th><th>Naziv</th><th>Boja</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Aktivna</th><th></th></tr>
+              </thead>
+              <tbody>
+                {zones.length === 0 ? (
+                  <tr><td colSpan={9} className="muted">Još nema zona. Dodaj prvu ispod.</td></tr>
+                ) : (
+                  zones.map((z) => <ZoneRow key={z.id} z={z} onDone={done} onFail={fail} />)
+                )}
+              </tbody>
+            </table>
+          </div>
+          <NewZone defaultCity={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
+        </>
+      )}
 
-      <h2 style={{ marginTop: 28 }}>Parkirališta (lokacije vezane za zonu)</h2>
-      <div className="tablewrap"><table>
-        <thead><tr><th>Zona</th><th>Naziv</th><th>Adresa</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Mjesta</th><th>Aktivno</th><th></th></tr></thead>
-        <tbody>
-          {lots.length === 0 ? (
-            <tr><td colSpan={9} className="muted">Još nema parkirališta. Dodaj prvo ispod.</td></tr>
-          ) : (
-            lots.map((l) => <LotRow key={l.id} lot={l} zones={zones} onDone={done} onFail={fail} />)
-          )}
-        </tbody>
-      </table></div>
-      <NewLot zones={zones} onDone={done} onFail={fail} />
+      {tab === 'lots' && (
+        <>
+          <h2>Parkirališta (lokacije vezane za zonu)</h2>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr><th>Zona</th><th>Naziv</th><th>Adresa</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Mjesta</th><th>Aktivno</th><th></th></tr>
+              </thead>
+              <tbody>
+                {lots.length === 0 ? (
+                  <tr><td colSpan={9} className="muted">Još nema parkirališta. Dodaj prvo ispod.</td></tr>
+                ) : (
+                  lots.map((l) => <LotRow key={l.id} lot={l} zones={zones} onDone={done} onFail={fail} />)
+                )}
+              </tbody>
+            </table>
+          </div>
+          <NewLot zones={zones} onDone={done} onFail={fail} />
+        </>
+      )}
 
-      <h2 style={{ marginTop: 28 }}>Tarife za satno i dnevno parkiranje</h2>
-      <div className="tablewrap"><table>
-        <thead><tr><th>Zona</th><th>Naziv</th><th>Trajanje (min)</th><th>Cijena (KM)</th><th>Aktivna</th><th></th></tr></thead>
-        <tbody>{tariffs.map((t) => <TariffRow key={t.id} t={t} zone={zones.find((z) => z.id === t.zone_id)} onDone={done} onFail={fail} />)}</tbody>
-      </table></div>
-      <NewTariff zones={zones} onDone={done} onFail={fail} />
+      {tab === 'tariffs' && (
+        <>
+          <h2>Tarife za satno i dnevno parkiranje</h2>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr><th>Zona</th><th>Naziv</th><th>Trajanje (min)</th><th>Cijena (KM)</th><th>Aktivna</th><th></th></tr>
+              </thead>
+              <tbody>
+                {tariffs.length === 0 ? (
+                  <tr><td colSpan={6} className="muted">Još nema tarifa. Dodaj prvu ispod.</td></tr>
+                ) : (
+                  tariffs.map((t) => <TariffRow key={t.id} t={t} zone={zones.find((z) => z.id === t.zone_id)} onDone={done} onFail={fail} />)
+                )}
+              </tbody>
+            </table>
+          </div>
+          <NewTariff zones={zones} onDone={done} onFail={fail} />
+        </>
+      )}
 
-      <h2 style={{ marginTop: 28 }}>Vrste karata (mjesečne, dvomjesečne, godišnje, stanarske)</h2>
-      <div className="tablewrap"><table>
-        <thead><tr><th>Naziv</th><th>Trajanje</th><th>Cijena (KM)</th><th>Online</th><th>Blagajna</th><th>Aktivna</th><th></th></tr></thead>
-        <tbody>{types.map((p) => <TypeRow key={p.id} p={p} onDone={done} onFail={fail} />)}</tbody>
-      </table></div>
-      <NewType city={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
+      {tab === 'permits' && (
+        <>
+          <h2>Vrste karata (mjesečne, dvomjesečne, godišnje, stanarske)</h2>
+          <p className="hint">Naziv koji upišeš ovdje prikazuje se i na blagajni i na zvaničnim A4 izvještajima.</p>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr><th>Naziv</th><th>Trajanje</th><th>Cijena (KM)</th><th>Online</th><th>Blagajna</th><th>Aktivna</th><th></th></tr>
+              </thead>
+              <tbody>
+                {types.length === 0 ? (
+                  <tr><td colSpan={7} className="muted">Još nema vrsta karata. Dodaj prvu ispod.</td></tr>
+                ) : (
+                  types.map((p) => <TypeRow key={p.id} p={p} onDone={done} onFail={fail} />)
+                )}
+              </tbody>
+            </table>
+          </div>
+          <NewType city={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
+        </>
+      )}
 
-      <h2 style={{ marginTop: 28 }}>Vrste prekršaja i iznosi kazni</h2>
-      <p className="hint">Iznose unosi i potvrđuje naručilac prema važećoj odluci. Iznos se pri izdavanju naloga prepisuje u nalog, pa kasnija izmjena ne mijenja već izdate naloge.</p>
-      <div className="tablewrap"><table>
-        <thead><tr><th>Naziv</th><th>Iznos (KM)</th><th>Aktivna</th><th></th></tr></thead>
-        <tbody>{vtypes.length === 0 ? <tr><td colSpan={4} className="muted">Još nema vrsta prekršaja. Dodaj prvu ispod.</td></tr> : vtypes.map((x) => <VTypeRow key={x.id} v={x} onDone={done} onFail={fail} />)}</tbody>
-      </table></div>
-      <NewVType onDone={done} onFail={fail} />
+      {tab === 'violations' && (
+        <>
+          <h2>Vrste prekršaja i iznosi kazni</h2>
+          <p className="hint">Iznose unosi i potvrđuje naručilac prema važećoj odluci. Iznos se pri izdavanju naloga prepisuje u nalog, pa kasnija izmjena ne mijenja već izdate naloge.</p>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr><th>Naziv</th><th>Iznos (KM)</th><th>Aktivna</th><th></th></tr>
+              </thead>
+              <tbody>
+                {vtypes.length === 0 ? (
+                  <tr><td colSpan={4} className="muted">Još nema vrsta prekršaja. Dodaj prvu ispod.</td></tr>
+                ) : (
+                  vtypes.map((x) => <VTypeRow key={x.id} v={x} onDone={done} onFail={fail} />)
+                )}
+              </tbody>
+            </table>
+          </div>
+          <NewVType onDone={done} onFail={fail} />
+        </>
+      )}
     </>
   );
 }
@@ -240,7 +338,9 @@ function NewZone({ defaultCity, onDone, onFail }: { defaultCity: string } & RowP
 }
 
 function TariffRow({ t, zone, onDone, onFail }: { t: Tariff; zone?: Zone } & RowProps) {
-  const [name, setName] = useState(t.name); const [price, setPrice] = useState(centsToInput(t.price_cents)); const [active, setActive] = useState(t.active);
+  const [name, setName] = useState(t.name);
+  const [price, setPrice] = useState(centsToInput(t.price_cents));
+  const [active, setActive] = useState(t.active);
   const cents = parseMoney(price);
   const dirty = name !== t.name || cents !== t.price_cents || active !== t.active;
   async function save() {
@@ -254,7 +354,8 @@ function TariffRow({ t, zone, onDone, onFail }: { t: Tariff; zone?: Zone } & Row
     if (error) onFail(error); else onDone(`Tarifa „${t.name}" je obrisana.`);
   }
   return (
-    <tr><td>{zone ? `${zone.code} · ${zone.name}` : '—'}</td>
+    <tr>
+      <td>{zone ? `${zone.code} · ${zone.name}` : '—'}</td>
       <td><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Naziv tarife" /></td>
       <td>{t.duration_minutes}</td>
       <td><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Cijena u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
@@ -262,12 +363,16 @@ function TariffRow({ t, zone, onDone, onFail }: { t: Tariff; zone?: Zone } & Row
       <td style={{ display: 'flex', gap: 6 }}>
         <button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button>
         <button className="btn small" onClick={remove} title="Obriši tarifu">Obriši</button>
-      </td></tr>
+      </td>
+    </tr>
   );
 }
 
 function NewTariff({ zones, onDone, onFail }: { zones: Zone[] } & RowProps) {
-  const [zoneId, setZoneId] = useState(''); const [name, setName] = useState(''); const [minutes, setMinutes] = useState('60'); const [price, setPrice] = useState('');
+  const [zoneId, setZoneId] = useState('');
+  const [name, setName] = useState('');
+  const [minutes, setMinutes] = useState('60');
+  const [price, setPrice] = useState('');
   useEffect(() => { if (!zoneId && zones.length) setZoneId(zones[0].id); }, [zones, zoneId]);
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -292,14 +397,17 @@ function NewTariff({ zones, onDone, onFail }: { zones: Zone[] } & RowProps) {
 }
 
 function TypeRow({ p, onDone, onFail }: { p: PType } & RowProps) {
+  const [name, setName] = useState(p.name);
   const [price, setPrice] = useState(centsToInput(p.price_cents));
-  const [online, setOnline] = useState(p.sold_online); const [counter, setCounter] = useState(p.sold_at_counter); const [active, setActive] = useState(p.active);
+  const [online, setOnline] = useState(p.sold_online);
+  const [counter, setCounter] = useState(p.sold_at_counter);
+  const [active, setActive] = useState(p.active);
   const cents = parseMoney(price);
-  const dirty = cents !== p.price_cents || online !== p.sold_online || counter !== p.sold_at_counter || active !== p.active;
+  const dirty = name !== p.name || cents !== p.price_cents || online !== p.sold_online || counter !== p.sold_at_counter || active !== p.active;
   async function save() {
-    if (cents === null) { onFail({ message: 'check constraint' }); return; }
-    const { error } = await supabase.from('permit_types').update({ price_cents: cents, sold_online: online, sold_at_counter: counter, active }).eq('id', p.id);
-    if (error) onFail(error); else onDone(`Vrsta karte „${p.name}" je sačuvana: ${money(cents)}.`);
+    if (cents === null || !name.trim()) { onFail({ message: 'check constraint' }); return; }
+    const { error } = await supabase.from('permit_types').update({ name: name.trim(), price_cents: cents, sold_online: online, sold_at_counter: counter, active }).eq('id', p.id);
+    if (error) onFail(error); else onDone(`Vrsta karte „${name.trim()}" je sačuvana: ${money(cents)}.`);
   }
   async function remove() {
     if (!window.confirm(`Obrisati vrstu karte „${p.name}"?`)) return;
@@ -307,7 +415,9 @@ function TypeRow({ p, onDone, onFail }: { p: PType } & RowProps) {
     if (error) onFail(error); else onDone(`Vrsta karte „${p.name}" je obrisana.`);
   }
   return (
-    <tr><td><strong>{p.name}</strong></td><td>{p.period_count} {UNIT_LABEL[p.period_unit] ?? p.period_unit}</td>
+    <tr>
+      <td><input value={name} maxLength={80} style={{ minWidth: 160, fontWeight: 600 }} onChange={(e) => setName(e.target.value)} aria-label="Naziv vrste karte" /></td>
+      <td>{p.period_count} {UNIT_LABEL[p.period_unit] ?? p.period_unit}</td>
       <td><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Cijena u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
       <td><input type="checkbox" checked={online} onChange={(e) => setOnline(e.target.checked)} aria-label="Prodaje se online" /></td>
       <td><input type="checkbox" checked={counter} onChange={(e) => setCounter(e.target.checked)} aria-label="Prodaje se na blagajni" /></td>
@@ -315,12 +425,16 @@ function TypeRow({ p, onDone, onFail }: { p: PType } & RowProps) {
       <td style={{ display: 'flex', gap: 6 }}>
         <button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button>
         <button className="btn small" onClick={remove} title="Obriši vrstu karte">Obriši</button>
-      </td></tr>
+      </td>
+    </tr>
   );
 }
 
 function NewType({ city, onDone, onFail }: { city: string } & RowProps) {
-  const [name, setName] = useState(''); const [kind, setKind] = useState('monthly'); const [count, setCount] = useState('1'); const [price, setPrice] = useState('');
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState('monthly');
+  const [count, setCount] = useState('1');
+  const [price, setPrice] = useState('');
   async function add(e: React.FormEvent) {
     e.preventDefault();
     const cents = parseMoney(price); const n = parseInt(count, 10);
@@ -344,13 +458,15 @@ function NewType({ city, onDone, onFail }: { city: string } & RowProps) {
 }
 
 function VTypeRow({ v, onDone, onFail }: { v: VType } & RowProps) {
-  const [amount, setAmount] = useState(centsToInput(v.amount_cents)); const [active, setActive] = useState(v.active);
+  const [name, setName] = useState(v.name);
+  const [amount, setAmount] = useState(centsToInput(v.amount_cents));
+  const [active, setActive] = useState(v.active);
   const cents = parseMoney(amount);
-  const dirty = cents !== v.amount_cents || active !== v.active;
+  const dirty = name !== v.name || cents !== v.amount_cents || active !== v.active;
   async function save() {
-    if (cents === null) { onFail({ message: 'check constraint' }); return; }
-    const { error } = await supabase.from('violation_types').update({ amount_cents: cents, active }).eq('id', v.id);
-    if (error) onFail(error); else onDone(`Prekršaj „${v.name}" je sačuvan: ${money(cents)}.`);
+    if (cents === null || !name.trim()) { onFail({ message: 'check constraint' }); return; }
+    const { error } = await supabase.from('violation_types').update({ name: name.trim(), amount_cents: cents, active }).eq('id', v.id);
+    if (error) onFail(error); else onDone(`Prekršaj „${name.trim()}" je sačuvan: ${money(cents)}.`);
   }
   async function remove() {
     if (!window.confirm(`Obrisati vrstu prekršaja „${v.name}"?`)) return;
@@ -358,18 +474,21 @@ function VTypeRow({ v, onDone, onFail }: { v: VType } & RowProps) {
     if (error) onFail(error); else onDone(`Prekršaj „${v.name}" je obrisan.`);
   }
   return (
-    <tr><td><strong>{v.name}</strong></td>
+    <tr>
+      <td><input value={name} maxLength={120} style={{ minWidth: 200, fontWeight: 600 }} onChange={(e) => setName(e.target.value)} aria-label="Naziv prekršaja" /></td>
       <td><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Iznos u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
       <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="Vrsta prekršaja aktivna" /></td>
       <td style={{ display: 'flex', gap: 6 }}>
         <button className="btn small" disabled={!dirty || cents === null} onClick={save}>Sačuvaj</button>
         <button className="btn small" onClick={remove} title="Obriši prekršaj">Obriši</button>
-      </td></tr>
+      </td>
+    </tr>
   );
 }
 
 function NewVType({ onDone, onFail }: RowProps) {
-  const [name, setName] = useState(''); const [amount, setAmount] = useState('');
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
   async function add(e: React.FormEvent) {
     e.preventDefault();
     const cents = parseMoney(amount);
