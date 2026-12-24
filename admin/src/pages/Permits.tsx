@@ -139,13 +139,18 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
       return;
     }
 
+    const kind =
+      catPeriod === 'year' ? 'yearly' :
+      catPeriod === 'month' ? 'monthly' :
+      'daily';
+
     setSavingCat(true);
     setError(null);
     const { data: inserted, error: err } = await supabase
       .from('permit_types')
       .insert({
         name: catName.trim(),
-        kind: 'permit',
+        kind,
         period_unit: catPeriod,
         period_count: Math.max(1, Number(catQty)),
         city: 'Tuzla',
@@ -182,7 +187,7 @@ export default function Permits({ canCancel }: { canCancel: boolean }) {
     setNotice('Nova kategorija dugoročne karte je dodana.');
     loadMeta();
   }
-  
+
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
