@@ -13,6 +13,16 @@ interface CheckResult {
   valid_until: string | null;
 }
 
+interface SavedResult {
+  plate: string;
+  zoneName: string;
+  data: CheckResult;
+}
+
+const PLATE_KEY = 'control_plate';
+const ZONE_KEY = 'control_zone_id';
+const RESULT_KEY = 'control_last_result';
+
 const SOURCE_LABEL: Record<CheckResult['source'], string> = {
   session: 'Aktivna parking sesija',
   permit: 'Važeća karta (dnevna/mjesečna/godišnja)',
@@ -28,13 +38,22 @@ function formatDateTime(iso: string | null) {
   }).format(new Date(iso));
 }
 
+function loadSavedResult(): SavedResult | null {
+  try {
+    const raw = sessionStorage.getItem(RESULT_KEY);
+    return raw ? (JSON.parse(raw) as SavedResult) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function Control() {
   const [zones, setZones] = useState<Zone[]>([]);
-  const [zoneId, setZoneId] = useState('');
-  const [plate, setPlate] = useState('');
+  const [zoneId, setZoneId] = useState(() => sessionStorage.getItem(ZONE_KEY) ?? '');
+  const [plate, setPlate] = useState(() => sessionStorage.getItem(PLATE_KEY) ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ plate: string; zoneName: string; data: CheckResult } | null>(null);
+  const [result, setResult] = useState<SavedResult | null>(loadSavedResult);
 
   useEffect(() => {
     supabase.rpc('list_zones').then(({ data, error: err }) => {
@@ -44,9 +63,27 @@ export default function Control() {
       }
       const list = (data ?? []) as Zone[];
       setZones(list);
-      if (list.length > 0) setZoneId(list[0].id);
+      if (list.length > 0) {
+        setZoneId((prev) => (prev && list.some((z) => z.id === prev) ? prev : list[0].id));
+      }
     });
   }, []);
+
+  useEffect(() => {
+    sessionStorage.setItem(PLATE_KEY, plate);
+  }, [plate]);
+
+  useEffect(() => {
+    if (zoneId) sessionStorage.setItem(ZONE_KEY, zoneId);
+  }, [zoneId]);
+
+  useEffect(() => {
+    if (result) {
+      sessionStorage.setItem(RESULT_KEY, JSON.stringify(result));
+    } else {
+      sessionStorage.removeItem(RESULT_KEY);
+    }
+  }, [result]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -95,6 +132,14 @@ export default function Control() {
     });
   }
 
+  function clear() {
+    setPlate('');
+    setResult(null);
+    setError(null);
+    sessionStorage.removeItem(PLATE_KEY);
+    sessionStorage.removeItem(RESULT_KEY);
+  }
+
   return (
     <div>
       <h1>Kontrola tablica</h1>
@@ -126,6 +171,12 @@ export default function Control() {
         <button className="btn" type="submit" disabled={loading || !zoneId}>
           {loading ? 'Provjeravam…' : 'Provjeri'}
         </button>
+
+        {(plate || result) && (
+          <button className="btn" type="button" onClick={clear} disabled={loading}>
+            Očisti
+          </button>
+        )}
       </form>
 
       {error && (
