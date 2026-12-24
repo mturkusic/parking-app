@@ -29,6 +29,7 @@ type PaymentDetailed = {
 
 type ShiftRow = {
   id: string;
+  cashier_name: string | null;
   cashier_email: string | null;
   opened_at: string;
   closed_at: string | null;
@@ -231,7 +232,7 @@ export default function Reports() {
     } else {
       const head = ['Blagajnik', 'Otvorena', 'Zatvorena', 'Početni KM', 'Očekivano KM', 'Izbrojano KM', 'Razlika KM'];
       const body = shifts.map((s) => [
-        s.cashier_email ?? '',
+        s.cashier_name || s.cashier_email || '',
         dateTime(s.opened_at),
         s.closed_at ? dateTime(s.closed_at) : 'Otvorena',
         (s.opening_cash_cents / 100).toFixed(2).replace('.', ','),
@@ -618,7 +619,7 @@ export default function Reports() {
                     ) : (
                       shifts.map((s) => (
                         <tr key={s.id}>
-                          <td>{s.cashier_email ?? '—'}</td>
+                          <td>{s.cashier_name || s.cashier_email || '—'}</td>
                           <td>{dateTime(s.opened_at)}</td>
                           <td>{s.closed_at ? dateTime(s.closed_at) : 'Otvorena'}</td>
                           <td className="num">{money(s.opening_cash_cents)}</td>

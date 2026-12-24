@@ -6,6 +6,7 @@ import { dateTime, download, money, toCsv } from '../lib/format';
 
 type ShiftRow = {
   id: string;
+  cashier_name: string | null;
   cashier_email: string | null;
   opened_at: string;
   closed_at: string | null;
@@ -44,7 +45,8 @@ export default function Shifts() {
     return rows.filter((r) => {
       if (status === 'open' && r.closed_at !== null) return false;
       if (status === 'closed' && r.closed_at === null) return false;
-      if (q && !(r.cashier_email ?? '').toLowerCase().includes(q) && !(r.note ?? '').toLowerCase().includes(q)) {
+      const cashierText = `${r.cashier_name ?? ''} ${r.cashier_email ?? ''}`.toLowerCase();
+      if (q && !cashierText.includes(q) && !(r.note ?? '').toLowerCase().includes(q)) {
         return false;
       }
       return true;
@@ -76,7 +78,7 @@ export default function Shifts() {
   function exportCsv() {
     const head = ['Blagajnik', 'Otvorena', 'Zatvorena', 'Početni iznos KM', 'Očekivano KM', 'Izbrojano KM', 'Razlika KM', 'Napomena'];
     const body = filtered.map((r) => [
-      r.cashier_email ?? '',
+      r.cashier_name || r.cashier_email || '',
       dateTime(r.opened_at),
       r.closed_at ? dateTime(r.closed_at) : 'Otvorena',
       (r.opening_cash_cents / 100).toFixed(2).replace('.', ','),
@@ -131,7 +133,7 @@ export default function Shifts() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="npr. blagajna@..."
+            placeholder="npr. Midhat ili blagajna@..."
           />
         </label>
         <button className="btn" type="button" onClick={exportCsv} disabled={filtered.length === 0}>
@@ -161,7 +163,7 @@ export default function Shifts() {
             <tbody>
               {filtered.map((r) => (
                 <tr key={r.id}>
-                  <td><strong>{r.cashier_email ?? '—'}</strong></td>
+                  <td><strong>{r.cashier_name || r.cashier_email || '—'}</strong></td>
                   <td>{dateTime(r.opened_at)}</td>
                   <td>{r.closed_at ? dateTime(r.closed_at) : <span className="badge warn">Otvorena</span>}</td>
                   <td className="num">{money(r.opening_cash_cents)}</td>
