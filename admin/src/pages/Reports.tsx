@@ -19,6 +19,7 @@ type PaymentDetailed = {
   plate: string | null;
   kind: string | null;
   description: string | null;
+  cashier_name: string | null;
   cashier_email: string | null;
   permit_type_name: string | null;
   permit_valid_from: string | null;
@@ -64,6 +65,7 @@ function formatDateBs(isoDate: string | null | undefined) {
 }
 
 function getCashierLabel(p: PaymentDetailed): string {
+  if (p.cashier_name) return p.cashier_name;
   if (p.cashier_email) return p.cashier_email;
   if (p.channel === 'app') return 'Aplikacija (Online)';
   if (p.channel === 'web') return 'Web (Online)';
@@ -129,7 +131,7 @@ export default function Reports() {
           .from('payments')
           .select(`
             id, created_at, amount_cents, currency, method, channel, status, receipt_number, kind,
-            shift:cash_shifts(cashier:profiles!cashier_id(email)),
+            shift:cash_shifts(cashier:profiles!cashier_id(full_name)),
             permit:permits(plate, valid_from, valid_to, permit_type:permit_types(name)),
             violation:violations(number, plate)
           `)
@@ -146,7 +148,6 @@ export default function Reports() {
       }
 
       if (pRes.error) {
-        // Fallback na RPC ako tabela nije direktno čitljiva
         const fallback = await supabase.rpc('staff_payments', { p_from: fromIso, p_to: toIso, p_limit: 500, p_offset: 0 });
         if (fallback.error) {
           setError(errorText(fallback.error, 'Ne mogu učitati uplate.'));
@@ -164,6 +165,7 @@ export default function Reports() {
               plate: r.plate ?? null,
               kind: r.kind ?? null,
               description: r.description ?? null,
+              cashier_name: r.cashier_name ?? null,
               cashier_email: r.cashier_email ?? null,
               permit_type_name: r.description ?? null,
               permit_valid_from: null,
@@ -185,7 +187,8 @@ export default function Reports() {
           plate: r.permit?.plate ?? r.violation?.plate ?? null,
           kind: r.kind ?? null,
           description: null,
-          cashier_email: r.shift?.cashier?.email ?? null,
+          cashier_name: r.shift?.cashier?.full_name ?? null,
+          cashier_email: null,
           permit_type_name: r.permit?.permit_type?.name ?? null,
           permit_valid_from: r.permit?.valid_from ?? null,
           permit_valid_to: r.permit?.valid_to ?? null,
