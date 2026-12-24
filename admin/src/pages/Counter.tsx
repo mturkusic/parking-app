@@ -20,21 +20,180 @@ type Sale = {
 type CloseResult = { expected_cents: number; counted_cents: number; difference_cents: number };
 
 function printReceipt(title: string, lines: [string, string][]) {
-  const w = window.open('', '_blank', 'width=420,height=600');
+  const w = window.open('', '_blank', 'width=420,height=680');
   if (!w) return;
-  const rowsHtml = lines
-    .map(([k, v]) => `<tr><td style="padding:4px 0;color:#444">${k}</td><td style="padding:4px 0;text-align:right;font-weight:700">${v}</td></tr>`)
+
+  const amountLine = lines.find(([k]) => k.toLowerCase().includes('iznos'));
+  const otherLines = lines.filter(([k]) => !k.toLowerCase().includes('iznos'));
+
+  const rowsHtml = otherLines
+    .map(
+      ([k, v]) => `
+        <tr>
+          <td class="lbl">${k}</td>
+          <td class="val">${v}</td>
+        </tr>`,
+    )
     .join('');
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head>
-  <body style="font-family:monospace;max-width:340px;margin:20px auto;color:#000">
-    <h3 style="margin:0 0 4px;text-align:center">JKP Saobraćaj i komunikacije</h3>
-    <div style="text-align:center;font-size:12px;margin-bottom:12px">Tuzla — ${title}</div>
-    <hr style="border:none;border-top:1px dashed #666;margin:10px 0"/>
-    <table style="width:100%;font-size:13px">${rowsHtml}</table>
-    <hr style="border:none;border-top:1px dashed #666;margin:10px 0"/>
-    <div style="text-align:center;font-size:11px;color:#555">Probni način — dokument nije fiskaliziran.</div>
-    <script>window.onload=function(){window.print();}</script>
-  </body></html>`);
+
+  w.document.write(`<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="utf-8" />
+  <title>${title}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: #f1f5f9;
+      margin: 0;
+      padding: 20px 10px;
+      color: #0f172a;
+    }
+    .receipt {
+      background: #fff;
+      width: 100%;
+      max-width: 340px;
+      margin: 0 auto;
+      padding: 22px 18px;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      border-top: 4px solid #c9642f;
+    }
+    .org {
+      text-align: center;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      margin: 0;
+      color: #0f172a;
+    }
+    .sub {
+      text-align: center;
+      font-size: 11px;
+      color: #475569;
+      margin: 3px 0 0;
+    }
+    .doc-title {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      background: #f1f5f9;
+      color: #1e293b;
+      padding: 6px 8px;
+      border-radius: 4px;
+      margin: 14px 0 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    td {
+      padding: 6px 0;
+      border-bottom: 1px dashed #cbd5e1;
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    .lbl {
+      color: #475569;
+      padding-right: 10px;
+      white-space: nowrap;
+    }
+    .val {
+      text-align: right;
+      font-weight: 700;
+      color: #0f172a;
+      word-break: break-word;
+    }
+    .total-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: #dce4f5;
+      border: 1px solid #1d4e89;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .total-box .t-lbl {
+      font-size: 12px;
+      font-weight: 700;
+      color: #1d4e89;
+      text-transform: uppercase;
+    }
+    .total-box .t-val {
+      font-size: 18px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .foot {
+      margin-top: 16px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      text-align: center;
+      font-size: 10.5px;
+      color: #64748b;
+      line-height: 1.45;
+    }
+    .note {
+      margin-top: 6px;
+      font-weight: 600;
+      color: #b45309;
+    }
+    @media print {
+      body {
+        background: #fff;
+        padding: 0;
+      }
+      .receipt {
+        max-width: 100%;
+        box-shadow: none;
+        border-radius: 0;
+        border-top: 2px solid #000;
+        padding: 10px 6px;
+      }
+      .total-box {
+        background: #f8fafc;
+        border-color: #000;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt">
+    <p class="org">JKP „Saobraćaj i komunikacije-Tuzla“ d.o.o.</p>
+    <p class="sub">Tuzla · Služba naplate parkinga</p>
+
+    <div class="doc-title">${title}</div>
+
+    <table>
+      ${rowsHtml}
+    </table>
+
+    ${
+      amountLine
+        ? `<div class="total-box">
+            <span class="t-lbl">${amountLine[0]}</span>
+            <span class="t-val">${amountLine[1]}</span>
+          </div>`
+        : ''
+    }
+
+    <div class="foot">
+      Hvala na povjerenju!
+      <div class="note">Probni način — dokument nije fiskaliziran.</div>
+    </div>
+  </div>
+  <script>
+    window.onload = function () {
+      window.print();
+    };
+  </script>
+</body>
+</html>`);
   w.document.close();
 }
 
