@@ -38,20 +38,47 @@ export default function Inspect() {
     setMine((data as ViolationRow[]) ?? []);
   }, []);
 
-  useEffect(() => {
-    Promise.all([
+  const loadCatalogs = useCallback(async () => {
+    const [z, t] = await Promise.all([
       supabase.from('zones').select('id, code, name').eq('active', true).order('code'),
       supabase.from('violation_types').select('id, name, amount_cents, currency').eq('active', true).order('name'),
-    ]).then(([z, t]) => {
-      if (z.error || t.error) { setError('Ne mogu učitati zone i vrste prekršaja.'); return; }
-      const zs = (z.data as Zone[]) ?? [];
-      setZones(zs);
-      setZoneId((cur) => (zs.some((x) => x.id === cur) ? cur : zs[0]?.id ?? ''));
-      const ts = (t.data as VType[]) ?? [];
-      setTypes(ts); setTypeId(ts[0]?.id ?? '');
-    });
+    ]);
+    if (z.error || t.error) { setError('Ne mogu učitati zone i vrste prekršaja.'); return; }
+    const zs = (z.data as Zone[]) ?? [];
+    setZones(zs);
+    setZoneId((cur) => (zs.some((x) => x.id === cur) ? cur : zs[0]?.id ?? ''));
+    const ts = (t.data as VType[]) ?? [];
+    setTypes(ts);
+    setTypeId((cur) => (ts.some((x) => x.id === cur) ? cur : ts[0]?.id ?? ''));
+  }, []);
+
+  useEffect(() => {
+    loadCatalogs();
     loadMine();
-  }, [loadMine]);
+
+    const channel = supabase
+      .channel('inspect-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'violations' },
+        () => { loadMine(); },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'zones' },
+        () => { loadCatalogs(); },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'violation_types' },
+        () => { loadCatalogs(); },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [loadCatalogs, loadMine]);
 
   const pl = normalizePlate(plate);
   const type = types.find((t) => t.id === typeId);
