@@ -118,11 +118,11 @@ export default function Pricing() {
         <div className="tablewrap">
           <table>
             <thead>
-              <tr><th>Oznaka</th><th>Grad</th><th>Naziv</th><th>Boja</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Aktivna</th><th></th></tr>
+              <tr><th>Oznaka</th><th>Grad</th><th>Boja</th><th>Aktivna</th><th></th></tr>
             </thead>
             <tbody>
               {zones.length === 0 ? (
-                <tr><td colSpan={9} className="muted">Još nema zona. Dodaj prvu ispod.</td></tr>
+                <tr><td colSpan={5} className="muted">Još nema zona. Dodaj prvu ispod.</td></tr>
               ) : (
                 zones.map((z) => <ZoneRow key={z.id} z={z} onDone={done} onFail={fail} />)
               )}
@@ -225,44 +225,30 @@ function parseNum(v: string): number | null {
 function ZoneRow({ z, onDone, onFail }: { z: Zone } & RowProps) {
   const [code, setCode] = useState(z.code);
   const [city, setCity] = useState(z.city);
-  const [name, setName] = useState(z.name);
   const [color, setColor] = useState(z.color ?? '#2563eb');
-  const [lat, setLat] = useState(z.center_lat != null ? String(z.center_lat) : '');
-  const [lng, setLng] = useState(z.center_lng != null ? String(z.center_lng) : '');
-  const [radius, setRadius] = useState(z.radius_m != null ? String(z.radius_m) : '500');
   const [active, setActive] = useState(z.active);
-
-  const pLat = parseNum(lat);
-  const pLng = parseNum(lng);
-  const pRad = parseNum(radius);
 
   const dirty =
     code !== z.code ||
     city !== z.city ||
-    name !== z.name ||
     color !== (z.color ?? '#2563eb') ||
-    pLat !== z.center_lat ||
-    pLng !== z.center_lng ||
-    pRad !== z.radius_m ||
     active !== z.active;
 
   async function save() {
-    if (!code.trim() || !city.trim() || !name.trim()) return;
+    if (!code.trim() || !city.trim()) return;
+    const cleanCode = code.trim().toUpperCase();
     const { error } = await supabase.from('zones').update({
       city: city.trim(),
-      code: code.trim().toUpperCase(),
-      name: name.trim(),
+      code: cleanCode,
+      name: `Zona ${cleanCode}`,
       color,
-      center_lat: pLat,
-      center_lng: pLng,
-      radius_m: pRad != null ? Math.round(pRad) : null,
       active,
     }).eq('id', z.id);
-    if (error) onFail(error); else onDone(`Zona ${code.trim().toUpperCase()} je sačuvana.`);
+    if (error) onFail(error); else onDone(`Zona ${cleanCode} je sačuvana.`);
   }
 
   async function remove() {
-    if (!window.confirm(`Obrisati zonu ${z.code} (${z.name})?`)) return;
+    if (!window.confirm(`Obrisati zonu ${z.code}?`)) return;
     const { error } = await supabase.from('zones').delete().eq('id', z.id);
     if (error) onFail(error); else onDone(`Zona ${z.code} je obrisana.`);
   }
@@ -271,11 +257,7 @@ function ZoneRow({ z, onDone, onFail }: { z: Zone } & RowProps) {
     <tr>
       <td><input value={code} maxLength={5} style={{ minWidth: 60, textTransform: 'uppercase', fontWeight: 700 }} onChange={(e) => setCode(e.target.value)} aria-label={`Oznaka zone ${z.code}`} /></td>
       <td><input value={city} maxLength={60} style={{ minWidth: 80 }} onChange={(e) => setCity(e.target.value)} aria-label={`Grad zone ${z.code}`} /></td>
-      <td><input value={name} maxLength={80} style={{ minWidth: 120 }} onChange={(e) => setName(e.target.value)} aria-label={`Naziv zone ${z.code}`} /></td>
       <td><input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label={`Boja zone ${z.code}`} /></td>
-      <td><input value={lat} inputMode="decimal" placeholder="44.5384" style={{ width: 95 }} onChange={(e) => setLat(e.target.value)} aria-label={`GPS lat ${z.code}`} /></td>
-      <td><input value={lng} inputMode="decimal" placeholder="18.6752" style={{ width: 95 }} onChange={(e) => setLng(e.target.value)} aria-label={`GPS lng ${z.code}`} /></td>
-      <td><input value={radius} inputMode="numeric" placeholder="500" style={{ width: 70 }} onChange={(e) => setRadius(e.target.value)} aria-label={`Radijus ${z.code}`} /></td>
       <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label={`Zona ${z.code} aktivna`} /></td>
       <td style={{ display: 'flex', gap: 6 }}>
         <button className="btn small" disabled={!dirty} onClick={save}>Sačuvaj</button>
@@ -288,29 +270,26 @@ function ZoneRow({ z, onDone, onFail }: { z: Zone } & RowProps) {
 function NewZone({ defaultCity, onDone, onFail }: { defaultCity: string } & RowProps) {
   const [code, setCode] = useState('');
   const [city, setCity] = useState(defaultCity);
-  const [name, setName] = useState('');
   const [color, setColor] = useState('#2563eb');
-  const [lat, setLat] = useState('44.5384');
-  const [lng, setLng] = useState('18.6752');
-  const [radius, setRadius] = useState('500');
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    if (!code.trim() || !city.trim() || !name.trim()) { onFail({ message: 'Unesi oznaku, grad i naziv zone.' }); return; }
+    if (!code.trim() || !city.trim()) { onFail({ message: 'Unesi oznaku i grad zone.' }); return; }
+    const cleanCode = code.trim().toUpperCase();
     const { error } = await supabase.from('zones').insert({
       city: city.trim(),
-      code: code.trim().toUpperCase(),
-      name: name.trim(),
+      code: cleanCode,
+      name: `Zona ${cleanCode}`,
       color,
-      center_lat: parseNum(lat),
-      center_lng: parseNum(lng),
-      radius_m: parseNum(radius) != null ? Math.round(parseNum(radius)!) : null,
+      center_lat: null,
+      center_lng: null,
+      radius_m: null,
       active: true,
     });
     if (error) onFail(error);
     else {
-      onDone(`Zona ${code.trim().toUpperCase()} je dodana.`);
-      setCode(''); setName('');
+      onDone(`Zona ${cleanCode} je dodana.`);
+      setCode('');
     }
   }
 
@@ -320,14 +299,9 @@ function NewZone({ defaultCity, onDone, onFail }: { defaultCity: string } & RowP
       <div className="formgrid">
         <label className="field">Oznaka<input value={code} maxLength={5} placeholder="npr. 3" onChange={(e) => setCode(e.target.value)} /></label>
         <label className="field">Grad<input value={city} maxLength={60} onChange={(e) => setCity(e.target.value)} /></label>
-        <label className="field">Naziv<input value={name} maxLength={80} placeholder="npr. Zelena zona" onChange={(e) => setName(e.target.value)} /></label>
         <label className="field">Boja<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label>
-        <label className="field">GPS Lat<input value={lat} inputMode="decimal" onChange={(e) => setLat(e.target.value)} /></label>
-        <label className="field">GPS Lng<input value={lng} inputMode="decimal" onChange={(e) => setLng(e.target.value)} /></label>
-        <label className="field">Radijus (m)<input value={radius} inputMode="numeric" onChange={(e) => setRadius(e.target.value)} /></label>
         <button className="btn" type="submit">Dodaj zonu</button>
       </div>
-      <p className="hint">GPS koordinate i radijus služe da mobilna aplikacija automatski prepozna zonu u kojoj se vozač nalazi.</p>
     </form>
   );
 }
