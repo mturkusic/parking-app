@@ -354,7 +354,7 @@ function NewTariff({ zones, onDone, onFail }: { zones: Zone[] } & RowProps) {
     <form className="panel" onSubmit={add}>
       <h2>Nova tarifa</h2>
       <div className="formgrid">
-        <label className="field">Zona<select value={zoneId} onChange={(e) => setZoneId(e.target.value)}>{zones.map((z) => <option key={z.id} value={z.id}>{z.code} · {z.name}</option>)}</select></label>
+        <label className="field">Zona<select value={zoneId} onChange={(e) => setZoneId(e.target.value)}>{zones.map((z) => <option key={z.id} value={z.id}>{z.code}</option>)}</select></label>
         <label className="field">Naziv<input value={name} placeholder="npr. 4 sata" onChange={(e) => setName(e.target.value)} /></label>
         <label className="field">Trajanje (min)<input inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} /></label>
         <label className="field">Cijena (KM)<input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
@@ -527,7 +527,7 @@ function LotRow({ lot, zones, onDone, onFail }: { lot: ParkingLot; zones: Zone[]
     <tr>
       <td>
         <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} aria-label="Zona parkirališta">
-          {zones.map((z) => <option key={z.id} value={z.id}>{z.code} · {z.name}</option>)}
+          {zones.map((z) => <option key={z.id} value={z.id}>{z.code}</option>)}
         </select>
       </td>
       <td><input value={name} maxLength={80} style={{ minWidth: 130 }} onChange={(e) => setName(e.target.value)} aria-label="Naziv parkirališta" /></td>
