@@ -69,7 +69,12 @@ export default function Pricing() {
   useEffect(() => { load(); }, [load]);
 
   const done = (msg: string) => { setError(null); setNotice(msg); load(); };
-  const fail = (e: { message?: string }) => { setNotice(null); setError(errorText(e)); };
+  const fail = (e: { message?: string; details?: string; code?: string }) => {
+    setNotice(null);
+    const base = errorText(e);
+    const extra = e.message && !base.includes(e.message) ? ` (${e.message})` : '';
+    setError(`${base}${extra}`);
+  };
 
   const tabs: { key: TabKey; label: string; count: number }[] = [
     { key: 'zones', label: 'Zone', count: zones.length },
@@ -108,117 +113,107 @@ export default function Pricing() {
       {error && <div className="error" role="alert">{error}</div>}
       {notice && <div className="success" role="status">{notice}</div>}
 
-      {tab === 'zones' && (
-        <>
-          <h2>Zone</h2>
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr><th>Oznaka</th><th>Grad</th><th>Naziv</th><th>Boja</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Aktivna</th><th></th></tr>
-              </thead>
-              <tbody>
-                {zones.length === 0 ? (
-                  <tr><td colSpan={9} className="muted">Još nema zona. Dodaj prvu ispod.</td></tr>
-                ) : (
-                  zones.map((z) => <ZoneRow key={z.id} z={z} onDone={done} onFail={fail} />)
-                )}
-              </tbody>
-            </table>
-          </div>
-          <NewZone defaultCity={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
-        </>
-      )}
+      <div hidden={tab !== 'zones'}>
+        <h2>Zone</h2>
+        <div className="tablewrap">
+          <table>
+            <thead>
+              <tr><th>Oznaka</th><th>Grad</th><th>Naziv</th><th>Boja</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Aktivna</th><th></th></tr>
+            </thead>
+            <tbody>
+              {zones.length === 0 ? (
+                <tr><td colSpan={9} className="muted">Još nema zona. Dodaj prvu ispod.</td></tr>
+              ) : (
+                zones.map((z) => <ZoneRow key={z.id} z={z} onDone={done} onFail={fail} />)
+              )}
+            </tbody>
+          </table>
+        </div>
+        <NewZone defaultCity={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
+      </div>
 
-      {tab === 'lots' && (
-        <>
-          <h2>Parkirališta (lokacije vezane za zonu)</h2>
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr><th>Zona</th><th>Naziv</th><th>Adresa</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Mjesta</th><th>Aktivno</th><th></th></tr>
-              </thead>
-              <tbody>
-                {lots.length === 0 ? (
-                  <tr><td colSpan={9} className="muted">Još nema parkirališta. Dodaj prvo ispod.</td></tr>
-                ) : (
-                  lots.map((l) => <LotRow key={l.id} lot={l} zones={zones} onDone={done} onFail={fail} />)
-                )}
-              </tbody>
-            </table>
-          </div>
-          <NewLot zones={zones} onDone={done} onFail={fail} />
-        </>
-      )}
+      <div hidden={tab !== 'lots'}>
+        <h2>Parkirališta (lokacije vezane za zonu)</h2>
+        <div className="tablewrap">
+          <table>
+            <thead>
+              <tr><th>Zona</th><th>Naziv</th><th>Adresa</th><th>GPS Lat</th><th>GPS Lng</th><th>Radijus (m)</th><th>Mjesta</th><th>Aktivno</th><th></th></tr>
+            </thead>
+            <tbody>
+              {lots.length === 0 ? (
+                <tr><td colSpan={9} className="muted">Još nema parkirališta. Dodaj prvo ispod.</td></tr>
+              ) : (
+                lots.map((l) => <LotRow key={l.id} lot={l} zones={zones} onDone={done} onFail={fail} />)
+              )}
+            </tbody>
+          </table>
+        </div>
+        <NewLot zones={zones} onDone={done} onFail={fail} />
+      </div>
 
-      {tab === 'tariffs' && (
-        <>
-          <h2>Tarife za satno i dnevno parkiranje</h2>
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr><th>Zona</th><th>Naziv</th><th>Trajanje (min)</th><th>Cijena (KM)</th><th>Aktivna</th><th></th></tr>
-              </thead>
-              <tbody>
-                {tariffs.length === 0 ? (
-                  <tr><td colSpan={6} className="muted">Još nema tarifa. Dodaj prvu ispod.</td></tr>
-                ) : (
-                  tariffs.map((t) => <TariffRow key={t.id} t={t} zone={zones.find((z) => z.id === t.zone_id)} onDone={done} onFail={fail} />)
-                )}
-              </tbody>
-            </table>
-          </div>
-          <NewTariff zones={zones} onDone={done} onFail={fail} />
-        </>
-      )}
+      <div hidden={tab !== 'tariffs'}>
+        <h2>Tarife za satno i dnevno parkiranje</h2>
+        <div className="tablewrap">
+          <table>
+            <thead>
+              <tr><th>Zona</th><th>Naziv</th><th>Trajanje (min)</th><th>Cijena (KM)</th><th>Aktivna</th><th></th></tr>
+            </thead>
+            <tbody>
+              {tariffs.length === 0 ? (
+                <tr><td colSpan={6} className="muted">Još nema tarifa. Dodaj prvu ispod.</td></tr>
+              ) : (
+                tariffs.map((t) => <TariffRow key={t.id} t={t} zone={zones.find((z) => z.id === t.zone_id)} onDone={done} onFail={fail} />)
+              )}
+            </tbody>
+          </table>
+        </div>
+        <NewTariff zones={zones} onDone={done} onFail={fail} />
+      </div>
 
-      {tab === 'permits' && (
-        <>
-          <h2>Vrste karata (mjesečne, dvomjesečne, godišnje, stanarske)</h2>
-          <p className="hint">Naziv koji upišeš ovdje prikazuje se i na blagajni i na zvaničnim A4 izvještajima.</p>
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr><th>Naziv</th><th>Trajanje</th><th>Cijena (KM)</th><th>Online</th><th>Blagajna</th><th>Aktivna</th><th></th></tr>
-              </thead>
-              <tbody>
-                {types.length === 0 ? (
-                  <tr><td colSpan={7} className="muted">Još nema vrsta karata. Dodaj prvu ispod.</td></tr>
-                ) : (
-                  types.map((p) => <TypeRow key={p.id} p={p} onDone={done} onFail={fail} />)
-                )}
-              </tbody>
-            </table>
-          </div>
-          <NewType city={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
-        </>
-      )}
+      <div hidden={tab !== 'permits'}>
+        <h2>Vrste karata (mjesečne, dvomjesečne, godišnje, stanarske)</h2>
+        <p className="hint">Naziv koji upišeš ovdje prikazuje se i na blagajni i na zvaničnim A4 izvještajima.</p>
+        <div className="tablewrap">
+          <table>
+            <thead>
+              <tr><th>Naziv</th><th>Trajanje</th><th>Cijena (KM)</th><th>Online</th><th>Blagajna</th><th>Aktivna</th><th></th></tr>
+            </thead>
+            <tbody>
+              {types.length === 0 ? (
+                <tr><td colSpan={7} className="muted">Još nema vrsta karata. Dodaj prvu ispod.</td></tr>
+              ) : (
+                types.map((p) => <TypeRow key={p.id} p={p} onDone={done} onFail={fail} />)
+              )}
+            </tbody>
+          </table>
+        </div>
+        <NewType city={zones[0]?.city ?? 'Tuzla'} onDone={done} onFail={fail} />
+      </div>
 
-      {tab === 'violations' && (
-        <>
-          <h2>Vrste prekršaja i iznosi kazni</h2>
-          <p className="hint">Iznose unosi i potvrđuje naručilac prema važećoj odluci. Iznos se pri izdavanju naloga prepisuje u nalog, pa kasnija izmjena ne mijenja već izdate naloge.</p>
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr><th>Naziv</th><th>Iznos (KM)</th><th>Aktivna</th><th></th></tr>
-              </thead>
-              <tbody>
-                {vtypes.length === 0 ? (
-                  <tr><td colSpan={4} className="muted">Još nema vrsta prekršaja. Dodaj prvu ispod.</td></tr>
-                ) : (
-                  vtypes.map((x) => <VTypeRow key={x.id} v={x} onDone={done} onFail={fail} />)
-                )}
-              </tbody>
-            </table>
-          </div>
-          <NewVType onDone={done} onFail={fail} />
-        </>
-      )}
+      <div hidden={tab !== 'violations'}>
+        <h2>Vrste prekršaja i iznosi kazni</h2>
+        <p className="hint">Iznose unosi i potvrđuje naručilac prema važećoj odluci. Iznos se pri izdavanju naloga prepisuje u nalog, pa kasnija izmjena ne mijenja već izdate naloge.</p>
+        <div className="tablewrap">
+          <table>
+            <thead>
+              <tr><th>Naziv</th><th>Iznos (KM)</th><th>Aktivna</th><th></th></tr>
+            </thead>
+            <tbody>
+              {vtypes.length === 0 ? (
+                <tr><td colSpan={4} className="muted">Još nema vrsta prekršaja. Dodaj prvu ispod.</td></tr>
+              ) : (
+                vtypes.map((x) => <VTypeRow key={x.id} v={x} onDone={done} onFail={fail} />)
+              )}
+            </tbody>
+          </table>
+        </div>
+        <NewVType onDone={done} onFail={fail} />
+      </div>
     </>
   );
 }
 
-type RowProps = { onDone: (m: string) => void; onFail: (e: { message?: string }) => void };
+type RowProps = { onDone: (m: string) => void; onFail: (e: { message?: string; details?: string; code?: string }) => void };
 
 function parseNum(v: string): number | null {
   const s = v.trim().replace(',', '.');
