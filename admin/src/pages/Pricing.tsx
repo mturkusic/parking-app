@@ -324,7 +324,7 @@ function TariffRow({ t, zone, onDone, onFail }: { t: Tariff; zone?: Zone } & Row
   }
   return (
     <tr>
-      <td>{zone ? `${zone.code} · ${zone.name}` : '—'}</td>
+      <td>{zone ? zone.code : '—'}</td>
       <td><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Naziv tarife" /></td>
       <td>{t.duration_minutes}</td>
       <td><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Cijena u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
@@ -586,7 +586,7 @@ function NewLot({ zones, onDone, onFail }: { zones: Zone[] } & RowProps) {
       <div className="formgrid">
         <label className="field">Zona
           <select value={zoneId} onChange={(e) => setZoneId(e.target.value)}>
-            {zones.map((z) => <option key={z.id} value={z.id}>{z.code} · {z.name}</option>)}
+            {zones.map((z) => <option key={z.id} value={z.id}>{z.code}</option>)}
           </select>
         </label>
         <label className="field">Naziv<input value={name} maxLength={80} placeholder="npr. Trg slobode" onChange={(e) => setName(e.target.value)} /></label>
