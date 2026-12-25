@@ -222,6 +222,17 @@ function parseNum(v: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function formatDuration(mins: number): string {
+  if (mins >= 1440 && mins % 1440 === 0) {
+    const days = mins / 1440;
+    return `${mins} (${days === 1 ? '24h' : `${days} dana`})`;
+  }
+  if (mins >= 60 && mins % 60 === 0) {
+    return `${mins} (${mins / 60}h)`;
+  }
+  return `${mins} min`;
+}
+
 function ZoneRow({ z, onDone, onFail }: { z: Zone } & RowProps) {
   const [code, setCode] = useState(z.code);
   const [city, setCity] = useState(z.city);
@@ -326,7 +337,7 @@ function TariffRow({ t, zone, onDone, onFail }: { t: Tariff; zone?: Zone } & Row
     <tr>
       <td>{zone ? zone.code : '—'}</td>
       <td><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Naziv tarife" /></td>
-      <td>{t.duration_minutes}</td>
+      <td>{formatDuration(t.duration_minutes)}</td>
       <td><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Cijena u KM" style={cents === null ? { borderColor: 'var(--danger)' } : undefined} /></td>
       <td><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="Tarifa aktivna" /></td>
       <td style={{ display: 'flex', gap: 6 }}>
