@@ -51,6 +51,11 @@ export default function Sessions() {
     }, [load]),
   );
 
+  const openExtend = (session: ParkingSession) => {
+    keyRef.current = newIdempotencyKey();
+    setExtending(session);
+  };
+
   const extend = async (sessionId: string, tariffId: string) => {
     setBusy(true);
     setError(null);
@@ -60,7 +65,7 @@ export default function Sessions() {
       setExtending(null);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Greška.');
+      setError(e instanceof Error ? e.message : 'Produženje nije uspjelo.');
       setExtending(null);
     } finally {
       setBusy(false);
@@ -95,7 +100,7 @@ export default function Sessions() {
           )
         }
         renderItem={({ item }) => (
-          <SessionCard s={item} now={now} onExtend={() => setExtending(item)} />
+          <SessionCard s={item} now={now} onExtend={() => openExtend(item)} />
         )}
       />
 
@@ -172,12 +177,12 @@ function SessionCard({
       </View>
       <T v="sm" color={t.color['text-muted']}>
         Zona {s.zone_code} · {s.zone_city} · {s.zone_name}
-        {s.parking_lot_name ? (
+      </T>
+      {s.parking_lot_name ? (
         <T v="xs" color={t.color.accent} style={{ marginTop: 2 }}>
           Parkiralište: {s.parking_lot_name}
         </T>
       ) : null}
-      </T>
 
       {status === 'active' ? (
         <View style={{ marginTop: t.space[3] }}>
@@ -189,7 +194,8 @@ function SessionCard({
             {formatCountdown(left)}
           </T>
           <T v="sm" color={t.color['text-muted']}>
-            Ističe u {formatClock(s.end_at)}
+            Ističe u {formatClock(s.end_at)} · {formatMoney(s.total_cents, s.currency)}
+            {s.receipt_number ? ` · Račun ${s.receipt_number}` : ''}
           </T>
           <Button title="Produži" onPress={onExtend} style={{ marginTop: t.space[3] }} />
         </View>
