@@ -32,10 +32,12 @@ export default function Vehicles() {
 
   const add = async () => {
     setError(null);
-    if (plate.trim().length < 3) return setError('Upiši registarsku tablicu.');
+    const cleanPlate = plate.trim().toUpperCase();
+    const cleanLabel = label.trim();
+    if (cleanPlate.length < 3) return setError('Upiši registarsku tablicu.');
     setBusy(true);
     try {
-      await addVehicle(plate, label);
+      await addVehicle(cleanPlate, cleanLabel);
       setPlate('');
       setLabel('');
       await load();
@@ -72,6 +74,8 @@ export default function Vehicles() {
       <FlatList
         data={vehicles}
         keyExtractor={(v) => v.id}
+        refreshing={loading}
+        onRefresh={load}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: t.space[4] }}
         ListHeaderComponent={
@@ -120,4 +124,7 @@ export default function Vehicles() {
       />
     </KeyboardAvoidingView>
   );
-}
+}cd C:\Users\turke\Desktop\parking-app\mobile
+git add .
+git commit -m "Normalizacija tablica, refresh i ispravka kodiranja u vehicles"
+git push
