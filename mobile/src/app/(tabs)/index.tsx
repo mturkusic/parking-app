@@ -1,5 +1,3 @@
-import { WebView as RNWebView, type WebViewMessageEvent } from 'react-native-webview';
-const WebView = RNWebView as any;
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -10,6 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { WebView as RNWebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import {
@@ -26,6 +25,8 @@ import {
 import { formatMoney, polygonsOf } from '@/lib/format';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, T } from '@/theme/ui';
+
+const WebView = RNWebView as any;
 
 // Početni prikaz (Tuzla), dok se ne učitaju zone ili lokacija
 const DEFAULT_CENTER = { lat: 44.5384, lng: 18.6736, zoom: 14 };
@@ -148,6 +149,8 @@ export default function MapScreen() {
   const [error, setError] = useState<string | null>(null);
   const keyRef = useRef(newIdempotencyKey());
   const [lot, setLot] = useState<ParkingLotMatch | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [autoDetected, setAutoDetected] = useState(false);
 
   const zone = useMemo(() => zones.find((z) => z.id === selectedId) ?? null, [zones, selectedId]);
   const tariff = zone?.tariffs.find((x) => x.id === tariffId) ?? null;
@@ -180,38 +183,59 @@ export default function MapScreen() {
     }, []),
   );
 
-  // Lokacija: prvo traži najbliže parkiralište, pa zonu ako parkiralište nije nađeno
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
+  // Precizno lociranje i automatsko prepoznavanje zone / parkirališta
+  const detectLocation = useCallback(
+    async (manual = false) => {
+      if (manual) {
+        setLocating(true);
+        setError(null);
+      }
       try {
         const perm = await Location.requestForegroundPermissionsAsync();
         if (perm.status !== 'granted') {
-          if (!cancelled) setLoc('denied');
+          setLoc('denied');
           return;
         }
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        if (cancelled) return;
+        const pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
         setLoc('granted');
         setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         movedToZone.current = true;
         focusOn(pos.coords.latitude, pos.coords.longitude);
+
         const match = await locateParkingLot(pos.coords.latitude, pos.coords.longitude);
-        if (match && !cancelled) {
+        if (match) {
           setLot(match);
           setSelectedId(match.zone_id);
+          setAutoDetected(true);
         } else {
+          setLot(null);
           const zid = await locateZone(pos.coords.latitude, pos.coords.longitude);
-          if (zid && !cancelled) setSelectedId(zid);
+          if (zid) {
+            setSelectedId(zid);
+            setAutoDetected(true);
+          } else {
+            setAutoDetected(false);
+            if (manual) {
+              setError('Nisi unutar nijedne označene parking zone. Izaberi zonu ručno.');
+            }
+          }
         }
       } catch {
-        if (!cancelled) setLoc('failed');
+        setLoc('failed');
+        setAutoDetected(false);
+      } finally {
+        if (manual) setLocating(false);
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [focusOn]);
+    },
+    [focusOn],
+  );
+
+  // Automatsko prepoznavanje zone pri otvaranju ekrana
+  useEffect(() => {
+    detectLocation(false);
+  }, [detectLocation]);
 
   // Ako lokacija nije dostupna, pokaži prvu zonu koja ima validne koordinate
   useEffect(() => {
@@ -269,6 +293,7 @@ export default function MapScreen() {
 
   const select = (id: string) => {
     setSelectedId(id);
+    setAutoDetected(false);
     setError(null);
   };
 
@@ -296,6 +321,7 @@ export default function MapScreen() {
       );
       keyRef.current = newIdempotencyKey();
       setSelectedId(null);
+      setAutoDetected(false);
       router.navigate('/sessions');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Plaćanje nije uspjelo. Nije ti ništa naplaćeno.');
@@ -327,13 +353,23 @@ export default function MapScreen() {
           <Banner tone="info">Nema parking zona. Dodaj ih u bazu (supabase/seed.sql).</Banner>
         ) : null}
         {error && !zone ? <Banner tone="danger">{error}</Banner> : null}
-        <Button
-          title="Izaberi zonu ručno"
-          variant="secondary"
-          size="sm"
-          onPress={() => setPickerOpen(true)}
-          style={{ backgroundColor: t.color.bg, alignSelf: 'flex-start' }}
-        />
+        <View style={{ flexDirection: 'row', gap: t.space[2], alignItems: 'center' }}>
+          <Button
+            title="Izaberi zonu ručno"
+            variant="secondary"
+            size="sm"
+            onPress={() => setPickerOpen(true)}
+            style={{ backgroundColor: t.color.bg }}
+          />
+          <Button
+            title={locating ? 'Tražim...' : 'Moja lokacija'}
+            variant="secondary"
+            size="sm"
+            loading={locating}
+            onPress={() => detectLocation(true)}
+            style={{ backgroundColor: t.color.bg }}
+          />
+        </View>
       </View>
 
       {zone ? (
@@ -347,6 +383,11 @@ export default function MapScreen() {
                 <T v="sm" color={t.color['text-muted']}>
                   {zone.name}
                 </T>
+                {autoDetected ? (
+                  <T v="xs" color={t.color.accent} style={{ fontFamily: 'Manrope_700Bold' }}>
+                    Automatski prepoznata lokacija
+                  </T>
+                ) : null}
                 {lot && lot.zone_id === zone.id ? (
                   <T v="xs" color={t.color.accent}>
                     Parkiralište: {lot.lot_name} ({Math.round(lot.distance_m)} m)
