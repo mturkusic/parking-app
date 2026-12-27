@@ -124,7 +124,4 @@ export default function Vehicles() {
       />
     </KeyboardAvoidingView>
   );
-}cd C:\Users\turke\Desktop\parking-app\mobile
-git add .
-git commit -m "Normalizacija tablica, refresh i ispravka kodiranja u vehicles"
-git push
+}
