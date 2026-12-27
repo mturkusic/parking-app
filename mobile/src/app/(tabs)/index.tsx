@@ -1,3 +1,5 @@
+import { WebView as RNWebView, type WebViewMessageEvent } from 'react-native-webview';
+const WebView = RNWebView as any;
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -8,7 +10,6 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import {
@@ -130,7 +131,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
 
 export default function MapScreen() {
   const { height } = useWindowDimensions();
-  const webRef = useRef<WebView>(null);
+  const webRef = useRef<any>(null);
   const movedToZone = useRef(false);
   const [mapReady, setMapReady] = useState(false);
 
