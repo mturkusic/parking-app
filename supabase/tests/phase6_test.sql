@@ -7,8 +7,8 @@ reset role;
 
 \echo
 \echo '=== 005: izmjena oznake i grada zone'
-insert into public.zones (city, code, name, geom) values ('Tuzla', 'B', 'Zona B', 'x');
-insert into public.zones (city, code, name, geom) values ('Lukavac', 'A', 'Lukavac A', 'x');
+insert into public.zones (city, code, name, geom) values ('Tuzla', 'B', 'Zona B', 'SRID=4326;MULTIPOLYGON(((18.7000 44.5400,18.7010 44.5400,18.7010 44.5390,18.7000 44.5390,18.7000 44.5400)))');
+insert into public.zones (city, code, name, geom) values ('Lukavac', 'A', 'Lukavac A', 'SRID=4326;MULTIPOLYGON(((18.7000 44.5400,18.7010 44.5400,18.7010 44.5390,18.7000 44.5390,18.7000 44.5400)))');
 
 set role authenticated; set test.uid='22222222-2222-2222-2222-222222222222';
 select t.rows('blagajnik ne moze mijenjati oznaku zone (RLS: 0 redova)', $q$update public.zones set code = 'Q'$q$, 0);
@@ -28,7 +28,7 @@ select t.err('prazna oznaka odbijena', $q$update public.zones set code = '  ' wh
 select t.err('prazan grad odbijen', $q$update public.zones set city = '' where name = 'Zona B'$q$, 'zone_fields_required');
 select t.err('prazan naziv odbijen', $q$update public.zones set name = ' ' where name = 'Zona B'$q$, 'zone_fields_required');
 select t.err('oznaka duza od 5 znakova odbijena', $q$update public.zones set code = 'ABCDEF' where name = 'Zona B'$q$, 'zone_code_too_long');
-select t.err('oblik zone se i dalje ne mijenja iz aplikacije', $q$update public.zones set geom = 'x' where name = 'Zona B'$q$, 'permission denied');
+select t.err('oblik zone se i dalje ne mijenja iz aplikacije', $q$update public.zones set geom = 'SRID=4326;MULTIPOLYGON(((18.7000 44.5400,18.7010 44.5400,18.7010 44.5390,18.7000 44.5390,18.7000 44.5400)))' where name = 'Zona B'$q$, 'permission denied');
 select t.err('id zone se ne mijenja', $q$update public.zones set id = gen_random_uuid() where name = 'Zona B'$q$, 'permission denied');
 select t.eq('evidencija: izmjene zone su upisane (oznaka i grad)',
   (select (count(*) >= 3)::text from public.audit_log where action = 'catalog_update' and entity = 'zones'), 'true');

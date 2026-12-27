@@ -56,6 +56,18 @@ Vlasnik projekta: Midhat Turkušić (IT inženjer, Tuzla). Piše bosanski (ijeka
 - Aplikacija ne šalje push obavijesti, pa obavijest o isteku sesije nije moguća.
 - Računi su `not_fiscalized`. To je namjerno dok se ne poveže fiskalni uređaj.
 
+## OTVORENI NALAZI (revizija prave baze, 25.12.2026)
+RIJEŠENO 25.12.: `006_security_lockdown.sql` (pokrenut na pravoj bazi, uspjelo) i `007_sync_live_state.sql` (u repozitoriju; baza iz migracija 001-007 poređena s ispisom prave baze, razlika nema; na živoj bazi ga ne treba pokretati). Sljedeća migracija je 008 (pravila dugoročnih karata i evidencija), pa 009-011.
+Nalazi 1, 3 (kod), 4 i 5 (evidencija) su i dalje otvoreni. Novo: `admin_extend_permit` i `admin_update_permit` ne pišu u evidenciju (admin može produžiti kartu bez uplate i bez traga); zones/parking_lots/permit_type_zones nemaju okidač za evidenciju dodavanja i brisanja; `staff_report_payments` vraća najviše 1000 redova (izvoz za SPIN se tiho skraćuje).
+Izvor: ispis `introspect_structure.sql` i `introspect_functions.sql` iz prave Supabase baze + pregled koda na GitHubu.
+Dio baze je mijenjan izvan migracija (Gemini, direktno u Supabaseu), pa repozitorij i baza NISU isti.
+1. **Prijava korisničkim imenom otkriva e-mail.** `email_for_username(text)` je SECURITY DEFINER i dostupna odjavljenom korisniku (anon); `admin/src/pages/Login.tsx` je koristi, a poruka "Korisničko ime ne postoji." otkriva koja imena postoje. Tijelo funkcije NIJE viđeno. Odluka vlasnika: ukloniti prijavu korisničkim imenom (samo e-mail) ili je preseliti na server s ograničenjem pokušaja. Migracija 006 je namjerno ne dira.
+2. **anon ima nepotrebna prava** (11 funkcija, tabele parking_lots i permit_type_zones). RLS trenutno blokira upis, ali to je jedina brana. Popravlja `006_security_lockdown.sql` (testirana, phase10).
+3. **Panel i baza se ne slažu:** `zones` nema pravo INSERT ni UPDATE nad color/center_lat/center_lng/radius_m, a `permit_type_zones` ima RLS bez politika. `Permits.tsx` ne provjerava grešku pri upisu zona za kartu, pa javi uspjeh i kad ništa nije sačuvano. 006 daje prava; kod treba popraviti.
+4. **Pravila dugoročnih karata se ne provjeravaju pri kontroli:** `plate_validity` ne gleda `valid_days`, `valid_from_hour`, `valid_to_hour` ni `permit_type_zones`; karta za više zona dobije `zone_id = null` i važi u cijelom gradu.
+5. **Okidači i tijela funkcija nisu viđena:** `introspect_structure.sql` je imao grešku (sekcija okidača prazna); popravljeno, a `introspect_more.sql` traži i tijela email_for_username, admin_update_profile, my_sessions, handle_new_user, extend_session. U mojim migracijama `zones_audit` je samo AFTER UPDATE (dodavanje i brisanje zone se ne bilježi); stanje u pravoj bazi je neprovjereno.
+6. Migracije 009 (my_permits), 010 (reports), 011 (zone_shapes, treba PostGIS) i ZoneMap/Reports/Karte u aplikaciji su napisane i testirane, ali NISU isporučene dok se ne uskladi model zona (krugovi i `parking_lots` kod Geminija, poligoni kod mene).
+
 ## SLJEDEĆI KORAK (ovdje nastavi)
 
 1. **Vlasnik:** pokrenuti `003_phase3_screens.sql`, `004_violations.sql` i `005_zone_edit.sql` u Supabaseu (redom), pa isprobati: Blagajna, Kontrola, Nalozi. Za Kontrolu treba ulogu Kontrolor (tab Osoblje) i bar jednu vrstu prekršaja (Cjenovnik). Prvi `git push` (vidi `docs/GIT.md`) i provjera da CI prolazi.

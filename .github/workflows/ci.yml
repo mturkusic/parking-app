@@ -17,7 +17,7 @@ jobs:
       - name: Instaliraj PostgreSQL 16
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-16 postgresql-contrib
+          sudo apt-get install -y postgresql-16 postgresql-contrib postgresql-16-postgis-3
       - name: Pokreni testove baze
         run: bash supabase/tests/run_local_tests.sh
 

@@ -172,7 +172,7 @@ select t.eq('uloga promijenjena', (select role from public.admin_find_user('a@x.
 select public.admin_set_role('11111111-1111-1111-1111-111111111111','user');
 select t.rows('admin mijenja cijenu tarife (1 red)', 'update public.tariffs set price_cents = 150 where duration_minutes = 60', 1);
 select t.rows('admin mijenja naziv zone', $q$update public.zones set name = 'Zona A (nova)'$q$, 1);
-select t.err('admin ne moze mijenjati oblik zone iz aplikacije', $q$update public.zones set geom = 'x'$q$, 'permission denied');
+select t.err('admin ne moze mijenjati oblik zone iz aplikacije', $q$update public.zones set geom = 'SRID=4326;MULTIPOLYGON(((18.7000 44.5400,18.7010 44.5400,18.7010 44.5390,18.7000 44.5390,18.7000 44.5400)))'$q$, 'permission denied');
 select t.eq('karta K prije ponistavanja vazi',
   (select valid::text from public.check_plate('K-111-AA', current_setting('t.zone')::uuid)), 'true');
 select public.admin_cancel_permit(current_setting('t.permK')::uuid, 'pogresna prodaja');

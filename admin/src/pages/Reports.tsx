@@ -55,9 +55,14 @@ const REPORT_OPTIONS: { id: ReportType; label: string; desc: string }[] = [
   { id: 'shifts', label: 'Blagajničke smjene', desc: 'Otvorene i zatvorene smjene sa razlikama gotovine.' },
 ];
 
-function todayStr() { return new Date().toISOString().slice(0, 10); }
-function monthStartStr() { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); }
-
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function monthStartStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
 function formatDateBs(isoDate: string | null | undefined) {
   if (!isoDate) return '—';
   const d = new Date(isoDate);
