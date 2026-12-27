@@ -8,7 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import MapView, { Marker, Polygon } from 'react-native-maps';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import {
@@ -27,19 +27,112 @@ import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, T } from '@/theme/ui';
 
 // Početni prikaz (Tuzla), dok se ne učitaju zone ili lokacija
-const DEFAULT_REGION = { latitude: 44.5384, longitude: 18.6736, latitudeDelta: 0.02, longitudeDelta: 0.02 };
+const DEFAULT_CENTER = { lat: 44.5384, lng: 18.6736, zoom: 14 };
 
 // Zona se prepoznaje po oznaci (slovo) i obliku obruba, ne samo po boji.
 const COLORS = [t.zone.a, t.zone.b, t.zone.c, t.zone.d];
-const DASHES: (number[] | undefined)[] = [undefined, [14, 8], [2, 8], [16, 6, 2, 6]];
+const DASHES: (string | null)[] = [null, '14, 8', '2, 8', '16, 6, 2, 6'];
 const styleIndex = (code: string) => (((code.toUpperCase().charCodeAt(0) - 65) % 4) + 4) % 4;
 
 type LocStatus = 'unknown' | 'granted' | 'denied' | 'failed';
 
+const LEAFLET_HTML = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #eef2f1; }
+    .zone-badge {
+      width: 36px; height: 36px; border-radius: 18px;
+      border: 3px solid #0b6e63; background: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font: 700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #10201c; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    .user-dot {
+      width: 14px; height: 14px; border-radius: 7px;
+      background: #1a73e8; border: 3px solid #fff;
+      box-shadow: 0 0 0 4px rgba(26,115,232,0.25);
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    var map = L.map('map', { zoomControl: false }).setView([${DEFAULT_CENTER.lat}, ${DEFAULT_CENTER.lng}], ${DEFAULT_CENTER.zoom});
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    var zonesLayer = L.layerGroup().addTo(map);
+    var userMarker = null;
+
+    window.renderZones = function(zones) {
+      zonesLayer.clearLayers();
+      zones.forEach(function(z) {
+        z.polygons.forEach(function(ring) {
+          var latlngs = ring.map(function(p) { return [p.latitude, p.longitude]; });
+          var poly = L.polygon(latlngs, {
+            color: z.color,
+            weight: z.selected ? 4 : 2,
+            fillColor: z.color,
+            fillOpacity: z.selected ? 0.35 : 0.2,
+            dashArray: z.dash || undefined
+          }).addTo(zonesLayer);
+          poly.on('click', function() {
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'select', id: z.id }));
+            }
+          });
+        });
+
+        if (z.center_lat != null && z.center_lng != null) {
+          var icon = L.divIcon({
+            className: '',
+            html: '<div class="zone-badge" style="border-color:' + z.color + ';">' + z.code + '</div>',
+            iconSize: [36, 36],
+            iconAnchor: [18, 18]
+          });
+          var marker = L.marker([z.center_lat, z.center_lng], { icon: icon }).addTo(zonesLayer);
+          marker.on('click', function() {
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'select', id: z.id }));
+            }
+          });
+        }
+      });
+    };
+
+    window.focusOn = function(lat, lng, zoom) {
+      map.setView([lat, lng], zoom || 16, { animate: true });
+    };
+
+    window.setUserLocation = function(lat, lng) {
+      var icon = L.divIcon({
+        className: '',
+        html: '<div class="user-dot"></div>',
+        iconSize: [14, 14],
+        iconAnchor: [7, 7]
+      });
+      if (userMarker) {
+        userMarker.setLatLng([lat, lng]);
+      } else {
+        userMarker = L.marker([lat, lng], { icon: icon, interactive: false }).addTo(map);
+      }
+    };
+  </script>
+</body>
+</html>`;
+
 export default function MapScreen() {
   const { height } = useWindowDimensions();
-  const mapRef = useRef<MapView>(null);
+  const webRef = useRef<WebView>(null);
   const movedToZone = useRef(false);
+  const [mapReady, setMapReady] = useState(false);
 
   const [zones, setZones] = useState<Zone[]>([]);
   const [zonesLoaded, setZonesLoaded] = useState(false);
@@ -48,10 +141,10 @@ export default function MapScreen() {
   const [tariffId, setTariffId] = useState<string | null>(null);
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const [loc, setLoc] = useState<LocStatus>('unknown');
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [track, setTrack] = useState(true);
   const keyRef = useRef(newIdempotencyKey());
   const [lot, setLot] = useState<ParkingLotMatch | null>(null);
 
@@ -60,10 +153,7 @@ export default function MapScreen() {
 
   const focusOn = useCallback((lat: number, lng: number) => {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    mapRef.current?.animateToRegion(
-      { latitude: lat, longitude: lng, latitudeDelta: 0.008, longitudeDelta: 0.008 },
-      400,
-    );
+    webRef.current?.injectJavaScript(`window.focusOn(${lat}, ${lng}, 16); true;`);
   }, []);
 
   // Učitavanje zona i vozila svaki put kad se otvori ovaj tab
@@ -102,6 +192,7 @@ export default function MapScreen() {
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         if (cancelled) return;
         setLoc('granted');
+        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         movedToZone.current = true;
         focusOn(pos.coords.latitude, pos.coords.longitude);
         const match = await locateParkingLot(pos.coords.latitude, pos.coords.longitude);
@@ -123,6 +214,7 @@ export default function MapScreen() {
 
   // Ako lokacija nije dostupna, pokaži prvu zonu koja ima validne koordinate
   useEffect(() => {
+    if (!mapReady) return;
     const firstWithCoords = zones.find(
       (z) => z.center_lat != null && z.center_lng != null && Number.isFinite(z.center_lat) && Number.isFinite(z.center_lng),
     );
@@ -130,7 +222,34 @@ export default function MapScreen() {
       movedToZone.current = true;
       focusOn(firstWithCoords.center_lat, firstWithCoords.center_lng);
     }
-  }, [zones, loc, focusOn]);
+  }, [zones, loc, focusOn, mapReady]);
+
+  // Iscrtavanje zona na Leaflet mapi
+  useEffect(() => {
+    if (!mapReady) return;
+    const payload = zones.map((z) => {
+      const i = styleIndex(z.code);
+      return {
+        id: z.id,
+        code: z.code,
+        color: COLORS[i],
+        dash: DASHES[i],
+        selected: z.id === selectedId,
+        center_lat: z.center_lat != null && Number.isFinite(z.center_lat) ? z.center_lat : null,
+        center_lng: z.center_lng != null && Number.isFinite(z.center_lng) ? z.center_lng : null,
+        polygons: polygonsOf(z.geojson).filter((ring) => ring.length >= 3),
+      };
+    });
+    webRef.current?.injectJavaScript(`window.renderZones(${JSON.stringify(payload)}); true;`);
+  }, [zones, selectedId, mapReady]);
+
+  // Prikaz lokacije korisnika na Leaflet mapi
+  useEffect(() => {
+    if (!mapReady || !userCoords) return;
+    webRef.current?.injectJavaScript(
+      `window.setUserLocation(${userCoords.lat}, ${userCoords.lng}); true;`,
+    );
+  }, [userCoords, mapReady]);
 
   // Kad se zona promijeni, izaberi prvu tarifu
   useEffect(() => {
@@ -147,16 +266,20 @@ export default function MapScreen() {
     keyRef.current = newIdempotencyKey();
   }, [vehicleId, tariffId]);
 
-  // Oznake na karti se prvo iscrtaju, pa se prestaju pratiti (štedi bateriju)
-  useEffect(() => {
-    setTrack(true);
-    const id = setTimeout(() => setTrack(false), 1200);
-    return () => clearTimeout(id);
-  }, [zones, selectedId]);
-
   const select = (id: string) => {
     setSelectedId(id);
     setError(null);
+  };
+
+  const onMapMessage = (event: WebViewMessageEvent) => {
+    try {
+      const msg = JSON.parse(event.nativeEvent.data);
+      if (msg?.type === 'select' && typeof msg.id === 'string') {
+        select(msg.id);
+      }
+    } catch {
+      // ignore invalid messages
+    }
   };
 
   const pay = async () => {
@@ -182,55 +305,16 @@ export default function MapScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <MapView
-        ref={mapRef}
+      <WebView
+        ref={webRef}
         style={StyleSheet.absoluteFill}
-        initialRegion={DEFAULT_REGION}
-        showsUserLocation={loc === 'granted'}
-        toolbarEnabled={false}
-      >
-        {zones.flatMap((z) => {
-          const i = styleIndex(z.code);
-          const color = COLORS[i];
-          const sel = z.id === selectedId;
-          return polygonsOf(z.geojson)
-            .filter((ring) => ring.length >= 3)
-            .map((ring, n) => (
-              <Polygon
-                key={`${z.id}-${n}`}
-                coordinates={ring}
-                fillColor={`${color}${sel ? '55' : '33'}`}
-                strokeColor={color}
-                strokeWidth={sel ? 4 : 2}
-                lineDashPattern={DASHES[i]}
-                tappable
-                onPress={() => select(z.id)}
-              />
-            ));
-        })}
-        {zones
-          .filter(
-            (z) =>
-              z.center_lat != null &&
-              z.center_lng != null &&
-              Number.isFinite(z.center_lat) &&
-              Number.isFinite(z.center_lng),
-          )
-          .map((z) => (
-            <Marker
-              key={`m-${z.id}`}
-              coordinate={{ latitude: z.center_lat, longitude: z.center_lng }}
-              anchor={{ x: 0.5, y: 0.5 }}
-              tracksViewChanges={track}
-              title={`Zona ${z.code}, ${z.city}`}
-              onPress={() => select(z.id)}
-            >
-              <View style={[styles.badge, { borderColor: COLORS[styleIndex(z.code)] }]}>
-                <T v="lg">{z.code}</T>
-              </View>
-            </Marker>
-          ))}
-      </MapView>
+        originWhitelist={['*']}
+        source={{ html: LEAFLET_HTML }}
+        javaScriptEnabled
+        domStorageEnabled
+        onLoadEnd={() => setMapReady(true)}
+        onMessage={onMapMessage}
+      />
 
       <View style={styles.top} pointerEvents="box-none">
         {loc === 'denied' || loc === 'failed' ? (
@@ -426,15 +510,6 @@ const styles = StyleSheet.create({
     backgroundColor: t.color.bg,
   },
   optionOn: { borderColor: t.color.accent, backgroundColor: t.color['surface-accent'] },
-  badge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 3,
-    backgroundColor: t.color.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   listRow: {
     minHeight: t.size.touch,
     paddingVertical: t.space[3],
