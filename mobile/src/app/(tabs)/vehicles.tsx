@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Platform, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { addVehicle, deleteVehicle, listVehicles, type Vehicle } from '@/lib/api';
+import { isLikelyBhPlate, normalizePlate } from '@/lib/format';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, Card, Input, T } from '@/theme/ui';
 
@@ -10,6 +11,7 @@ export default function Vehicles() {
   const [loading, setLoading] = useState(true);
   const [plate, setPlate] = useState('');
   const [label, setLabel] = useState('');
+  const [isForeign, setIsForeign] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,9 +32,21 @@ export default function Vehicles() {
     }, [load]),
   );
 
+  // Pregled kako će tablica biti spremljena u bazu
+  const normalizedPreview = useMemo(() => {
+    if (!plate.trim()) return '';
+    return normalizePlate(plate, isForeign);
+  }, [plate, isForeign]);
+
+  const showCorrectionHint =
+    !isForeign &&
+    plate.trim().length > 0 &&
+    isLikelyBhPlate(plate) &&
+    normalizedPreview !== plate.trim().toUpperCase();
+
   const add = async () => {
     setError(null);
-    const cleanPlate = plate.trim().toUpperCase();
+    const cleanPlate = normalizePlate(plate, isForeign);
     const cleanLabel = label.trim();
     if (cleanPlate.length < 3) return setError('Upiši registarsku tablicu.');
     setBusy(true);
@@ -84,14 +98,45 @@ export default function Vehicles() {
               Dodaj vozilo
             </T>
             {error ? <Banner tone="danger">{error}</Banner> : null}
+
+            <View style={styles.toggleRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: !isForeign }}
+                onPress={() => setIsForeign(false)}
+                style={[styles.toggleBtn, !isForeign && styles.toggleOn]}
+              >
+                <T v="sm" style={{ fontFamily: 'Manrope_700Bold' }}>
+                  BiH tablica
+                </T>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: isForeign }}
+                onPress={() => setIsForeign(true)}
+                style={[styles.toggleBtn, isForeign && styles.toggleOn]}
+              >
+                <T v="sm" style={{ fontFamily: 'Manrope_700Bold' }}>
+                  Strana tablica
+                </T>
+              </Pressable>
+            </View>
+
             <Input
-              label="Registarska tablica"
+              label={isForeign ? 'Registarska tablica (strana)' : 'Registarska tablica (BiH)'}
               value={plate}
               onChangeText={setPlate}
               autoCapitalize="characters"
               autoCorrect={false}
-              placeholder="npr. A12-B-345"
+              placeholder={isForeign ? 'npr. ZG 1234 AB' : 'npr. A12-O-345'}
             />
+
+            {showCorrectionHint ? (
+              <T v="xs" color={t.color.accent} style={{ marginTop: -t.space[2], marginBottom: t.space[3] }}>
+                Spremiće se kao: {normalizedPreview}
+              </T>
+            ) : null}
+
             <Input
               label="Naziv (nije obavezno)"
               value={label}
@@ -125,3 +170,25 @@ export default function Vehicles() {
     </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  toggleRow: {
+    flexDirection: 'row',
+    gap: t.space[2],
+    marginBottom: t.space[3],
+  },
+  toggleBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: t.radius.md,
+    borderWidth: 2,
+    borderColor: t.color.border,
+    backgroundColor: t.color.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toggleOn: {
+    borderColor: t.color.accent,
+    backgroundColor: t.color['surface-accent'],
+  },
+});
