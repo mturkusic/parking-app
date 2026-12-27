@@ -134,6 +134,7 @@ export default function MapScreen() {
   const { height } = useWindowDimensions();
   const webRef = useRef<any>(null);
   const movedToZone = useRef(false);
+  const manualOverride = useRef(false);
   const [mapReady, setMapReady] = useState(false);
 
   const [zones, setZones] = useState<Zone[]>([]);
@@ -160,6 +161,37 @@ export default function MapScreen() {
     webRef.current?.injectJavaScript(`window.focusOn(${lat}, ${lng}, 16); true;`);
   }, []);
 
+  const resolveCoords = useCallback(
+    async (lat: number, lng: number, manual: boolean) => {
+      setUserCoords({ lat, lng });
+      if (manual || !movedToZone.current) {
+        movedToZone.current = true;
+        focusOn(lat, lng);
+      }
+      if (!manual && manualOverride.current) return;
+
+      const match = await locateParkingLot(lat, lng);
+      if (match) {
+        setLot(match);
+        setSelectedId(match.zone_id);
+        setAutoDetected(true);
+      } else {
+        setLot(null);
+        const zid = await locateZone(lat, lng);
+        if (zid) {
+          setSelectedId(zid);
+          setAutoDetected(true);
+        } else {
+          setAutoDetected(false);
+          if (manual) {
+            setError('Nisi unutar nijedne označene parking zone. Izaberi zonu ručno.');
+          }
+        }
+      }
+    },
+    [focusOn],
+  );
+
   // Učitavanje zona i vozila svaki put kad se otvori ovaj tab
   useFocusEffect(
     useCallback(() => {
@@ -183,10 +215,11 @@ export default function MapScreen() {
     }, []),
   );
 
-  // Precizno lociranje i automatsko prepoznavanje zone / parkirališta
+  // Ručno ponovno lociranje (dugme "Moja lokacija")
   const detectLocation = useCallback(
     async (manual = false) => {
       if (manual) {
+        manualOverride.current = false;
         setLocating(true);
         setError(null);
       }
@@ -200,28 +233,7 @@ export default function MapScreen() {
           accuracy: Location.Accuracy.High,
         });
         setLoc('granted');
-        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        movedToZone.current = true;
-        focusOn(pos.coords.latitude, pos.coords.longitude);
-
-        const match = await locateParkingLot(pos.coords.latitude, pos.coords.longitude);
-        if (match) {
-          setLot(match);
-          setSelectedId(match.zone_id);
-          setAutoDetected(true);
-        } else {
-          setLot(null);
-          const zid = await locateZone(pos.coords.latitude, pos.coords.longitude);
-          if (zid) {
-            setSelectedId(zid);
-            setAutoDetected(true);
-          } else {
-            setAutoDetected(false);
-            if (manual) {
-              setError('Nisi unutar nijedne označene parking zone. Izaberi zonu ručno.');
-            }
-          }
-        }
+        await resolveCoords(pos.coords.latitude, pos.coords.longitude, manual);
       } catch {
         setLoc('failed');
         setAutoDetected(false);
@@ -229,13 +241,60 @@ export default function MapScreen() {
         if (manual) setLocating(false);
       }
     },
-    [focusOn],
+    [resolveCoords],
   );
 
-  // Automatsko prepoznavanje zone pri otvaranju ekrana
-  useEffect(() => {
-    detectLocation(false);
-  }, [detectLocation]);
+  // Automatsko praćenje lokacije dok je ekran mape aktivan (na svakih 15m pomaka)
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let subscription: Location.LocationSubscription | null = null;
+
+      (async () => {
+        try {
+          const perm = await Location.requestForegroundPermissionsAsync();
+          if (!active) return;
+          if (perm.status !== 'granted') {
+            setLoc('denied');
+            return;
+          }
+          setLoc('granted');
+
+          // Prvo očitavanje odmah
+          const pos = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.High,
+          });
+          if (active) {
+            await resolveCoords(pos.coords.latitude, pos.coords.longitude, false);
+          }
+
+          // Nastavak praćenja pri pomjeranju >= 15 m
+          subscription = await Location.watchPositionAsync(
+            {
+              accuracy: Location.Accuracy.High,
+              distanceInterval: 15,
+              timeInterval: 5000,
+            },
+            (update) => {
+              if (active) {
+                resolveCoords(update.coords.latitude, update.coords.longitude, false);
+              }
+            },
+          );
+        } catch {
+          if (active) {
+            setLoc('failed');
+            setAutoDetected(false);
+          }
+        }
+      })();
+
+      return () => {
+        active = false;
+        subscription?.remove();
+      };
+    }, [resolveCoords]),
+  );
 
   // Ako lokacija nije dostupna, pokaži prvu zonu koja ima validne koordinate
   useEffect(() => {
@@ -292,6 +351,7 @@ export default function MapScreen() {
   }, [vehicleId, tariffId]);
 
   const select = (id: string) => {
+    manualOverride.current = true;
     setSelectedId(id);
     setAutoDetected(false);
     setError(null);
@@ -320,6 +380,7 @@ export default function MapScreen() {
         lot && lot.zone_id === zone?.id ? lot.lot_id : null,
       );
       keyRef.current = newIdempotencyKey();
+      manualOverride.current = false;
       setSelectedId(null);
       setAutoDetected(false);
       router.navigate('/sessions');
@@ -394,7 +455,15 @@ export default function MapScreen() {
                   </T>
                 ) : null}
               </View>
-              <Button title="Zatvori" variant="ghost" size="sm" onPress={() => setSelectedId(null)} />
+              <Button
+                title="Zatvori"
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  manualOverride.current = true;
+                  setSelectedId(null);
+                }}
+              />
             </View>
 
             <T v="sm" color={t.color['text-muted']} style={styles.label}>
