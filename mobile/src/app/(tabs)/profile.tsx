@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, Card, T } from '@/theme/ui';
 import { BrandHeader } from '@/components/BrandHeader';
-// unutar JSX-a:
+// unutar return(...) na vrhu profila:
 <BrandHeader size="sm" subtitle="Profil korisnika" />
 
 export default function Profile() {
