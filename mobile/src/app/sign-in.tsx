@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,9 +5,6 @@ import { supabase } from '@/lib/supabase';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, Input, T } from '@/theme/ui';
 import { BrandHeader } from '@/components/BrandHeader';
-// unutar return(...) iznad forme za prijavu:
-<BrandHeader size="lg" subtitle="Parking Tuzla" />
-
 
 function authMessage(message: string): string {
   if (/invalid login credentials/i.test(message)) return 'Pogrešan e-mail ili lozinka.';
@@ -72,10 +68,9 @@ export default function SignIn() {
           paddingBottom: insets.bottom + t.space[6],
         }}
       >
-        <T v="xl" color={t.color.accent} style={{ marginBottom: t.space[2] }}>
-          Parking
-        </T>
-        <T v="base" color={t.color['text-muted']} style={{ marginBottom: t.space[6] }}>
+        <BrandHeader size="lg" subtitle="Parking Tuzla" />
+
+        <T v="base" color={t.color['text-muted']} style={{ marginBottom: t.space[6], textAlign: 'center' }}>
           {mode === 'login' ? 'Prijavi se da počneš parkirati.' : 'Napravi nalog, traje minut.'}
         </T>
 

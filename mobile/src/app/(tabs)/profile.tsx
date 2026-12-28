@@ -5,8 +5,6 @@ import { supabase } from '@/lib/supabase';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, Card, T } from '@/theme/ui';
 import { BrandHeader } from '@/components/BrandHeader';
-// unutar return(...) na vrhu profila:
-<BrandHeader size="sm" subtitle="Profil korisnika" />
 
 export default function Profile() {
   const [email, setEmail] = useState<string>('');
@@ -47,6 +45,8 @@ export default function Profile() {
       style={{ flex: 1, backgroundColor: t.color.surface }}
       contentContainerStyle={{ padding: t.space[4] }}
     >
+      <BrandHeader size="sm" subtitle="Profil korisnika" />
+
       <Banner tone="warning">
         Probni način: plaćanje je simulirano. Ništa se ne naplaćuje i ne šalje se nikome.
       </Banner>

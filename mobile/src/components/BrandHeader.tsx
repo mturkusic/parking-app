@@ -10,7 +10,7 @@ export function BrandHeader({ size = 'sm', subtitle }: BrandHeaderProps) {
   return (
     <View style={[styles.container, isLarge ? styles.containerLg : styles.containerSm]}>
       <Image
-        source={require('../../assets/icon.png')}
+        source={require('../../assets/logo.png')}
         style={isLarge ? styles.logoLg : styles.logoSm}
         resizeMode="contain"
       />
