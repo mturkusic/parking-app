@@ -1,63 +1,36 @@
-import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { tokens as t } from '@/theme/tokens';
+import { useEffect, useState } from 'react';
+import { Stack, router } from 'expo-router';
+import { type Session } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
 
-export default function TabsLayout() {
+export default function RootLayout() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
+
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (session === undefined) return;
+    if (session) {
+      router.replace('/(tabs)');
+    } else {
+      router.replace('/sign-in');
+    }
+  }, [session]);
+
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: t.color.accent,
-        tabBarInactiveTintColor: '#475569',
-        tabBarStyle: {
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 6,
-          backgroundColor: '#ffffff',
-          borderTopColor: t.color.border,
-        },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Parkiraj',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="add-circle-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="vehicles"
-        options={{
-          title: 'Vozila',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="car-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="sessions"
-        options={{
-          title: 'Istorija',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="time-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profil',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-outline" size={size} color={String(color)} />
-          ),
-        }}
-      />
-    </Tabs>
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="sign-in" />
+      <Stack.Screen name="(tabs)" />
+    </Stack>
   );
 }
