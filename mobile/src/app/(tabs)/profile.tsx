@@ -4,6 +4,9 @@ import { requestDeletion } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, Card, T } from '@/theme/ui';
+import { BrandHeader } from '@/components/BrandHeader';
+// unutar JSX-a:
+<BrandHeader size="sm" subtitle="Profil korisnika" />
 
 export default function Profile() {
   const [email, setEmail] = useState<string>('');

@@ -4,6 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '@/lib/supabase';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, Input, T } from '@/theme/ui';
+import { BrandHeader } from '@/components/BrandHeader';
+// unutar JSX-a:
+<BrandHeader size="lg" subtitle="Parking Tuzla" />
 
 function authMessage(message: string): string {
   if (/invalid login credentials/i.test(message)) return 'Pogrešan e-mail ili lozinka.';
