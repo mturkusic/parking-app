@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import {
   extendSession,
@@ -19,6 +19,7 @@ import {
 } from '@/lib/format';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, Card, StatusChip, T } from '@/theme/ui';
+import { ScreenHeader } from '@/components/ScreenHeader';
 
 const SOON_MS = 15 * 60 * 1000;
 
@@ -26,6 +27,7 @@ export default function Sessions() {
   const now = useNow(1000);
   const [sessions, setSessions] = useState<ParkingSession[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
+  const [tab, setTab] = useState<'sessions' | 'monthly'>('sessions');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [extending, setExtending] = useState<ParkingSession | null>(null);
@@ -72,7 +74,6 @@ export default function Sessions() {
     }
   };
 
-  // Aktivne gore (koje prije ističu prve), pa ostale od najnovije
   const ordered = [...sessions].sort((a, b) => {
     const aa = effectiveStatus(a, now) === 'active';
     const bb = effectiveStatus(b, now) === 'active';
@@ -85,24 +86,52 @@ export default function Sessions() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.color.surface }}>
-      <FlatList
-        data={ordered}
-        keyExtractor={(s) => s.id}
-        refreshing={loading}
-        onRefresh={load}
-        contentContainerStyle={{ padding: t.space[4] }}
-        ListHeaderComponent={error ? <Banner tone="danger">{error}</Banner> : undefined}
-        ListEmptyComponent={
-          loading ? undefined : (
-            <T v="base" color={t.color['text-muted']} style={{ textAlign: 'center', marginTop: t.space[6] }}>
-              Ovdje će biti tvoje sesije.
-            </T>
-          )
-        }
-        renderItem={({ item }) => (
-          <SessionCard s={item} now={now} onExtend={() => openExtend(item)} />
-        )}
-      />
+      <ScreenHeader
+        title="Istorija parkiranja"
+        subtitle="Pregledajte svoje prošle sesije parkiranja"
+      >
+        <View style={styles.tabRow}>
+          <Pressable
+            onPress={() => setTab('sessions')}
+            style={[styles.tabBtn, tab === 'sessions' && styles.tabBtnActive]}
+          >
+            <Text style={[styles.tabText, tab === 'sessions' && styles.tabTextActive]}>Sesije</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setTab('monthly')}
+            style={[styles.tabBtn, tab === 'monthly' && styles.tabBtnActive]}
+          >
+            <Text style={[styles.tabText, tab === 'monthly' && styles.tabTextActive]}>Mjesečno</Text>
+          </Pressable>
+        </View>
+      </ScreenHeader>
+
+      {tab === 'monthly' ? (
+        <View style={styles.emptyWrap}>
+          <T v="base" color={t.color['text-muted']} style={{ textAlign: 'center' }}>
+            Mjesečne karte uskoro će biti dostupne na ovom mjestu.
+          </T>
+        </View>
+      ) : (
+        <FlatList
+          data={ordered}
+          keyExtractor={(s) => s.id}
+          refreshing={loading}
+          onRefresh={load}
+          contentContainerStyle={{ padding: t.space[4] }}
+          ListHeaderComponent={error ? <Banner tone="danger">{error}</Banner> : undefined}
+          ListEmptyComponent={
+            loading ? undefined : (
+              <T v="base" color={t.color['text-muted']} style={{ textAlign: 'center', marginTop: t.space[6] }}>
+                Ovdje će biti tvoje sesije.
+              </T>
+            )
+          }
+          renderItem={({ item }) => (
+            <SessionCard s={item} now={now} onExtend={() => openExtend(item)} />
+          )}
+        />
+      )}
 
       <Modal
         visible={!!extending}
@@ -212,6 +241,37 @@ function SessionCard({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: t.space[2] },
+  tabRow: {
+    flexDirection: 'row',
+    marginTop: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.2)',
+  },
+  tabBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 3,
+    borderBottomColor: 'transparent',
+  },
+  tabBtnActive: {
+    borderBottomColor: '#ffffff',
+  },
+  tabText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.7)',
+  },
+  tabTextActive: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  emptyWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+  },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16,32,28,0.4)' },
   sheet: {
     backgroundColor: t.color.bg,

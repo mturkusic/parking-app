@@ -14,14 +14,11 @@ export function BrandHeader({ size = 'sm', subtitle }: BrandHeaderProps) {
         style={isLarge ? styles.logoLg : styles.logoSm}
         resizeMode="contain"
       />
-      <View style={isLarge ? styles.textCenter : styles.textLeft}>
-        <Text style={isLarge ? styles.titleLg : styles.titleSm}>
-          JKP „Saobraćaj i komunikacije-Tuzla“
+      {subtitle ? (
+        <Text style={isLarge ? styles.subtitleLg : styles.subtitleSm}>
+          {subtitle}
         </Text>
-        {subtitle ? (
-          <Text style={styles.subtitle}>{subtitle}</Text>
-        ) : null}
-      </View>
+      ) : null}
     </View>
   );
 }
@@ -32,45 +29,34 @@ const styles = StyleSheet.create({
   },
   containerLg: {
     flexDirection: 'column',
-    gap: 10,
+    gap: 6,
     marginBottom: 20,
+    width: '100%',
   },
   containerSm: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 14,
+    width: '100%',
   },
   logoLg: {
-    width: 88,
+    width: 260,
     height: 88,
-    borderRadius: 20,
   },
   logoSm: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
+    width: 145,
+    height: 44,
   },
-  textCenter: {
-    alignItems: 'center',
-  },
-  textLeft: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  titleLg: {
-    fontSize: 18,
+  subtitleLg: {
+    fontSize: 16,
     fontWeight: '700',
     color: '#0b2a5b',
     textAlign: 'center',
   },
-  titleSm: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0b2a5b',
-  },
-  subtitle: {
+  subtitleSm: {
     fontSize: 13,
+    fontWeight: '600',
     color: '#475569',
-    marginTop: 2,
   },
 });

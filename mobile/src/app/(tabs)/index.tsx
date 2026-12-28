@@ -5,12 +5,14 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { WebView as RNWebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import {
   listVehicles,
   listZones,
@@ -25,18 +27,17 @@ import {
 import { formatMoney, polygonsOf } from '@/lib/format';
 import { tokens as t } from '@/theme/tokens';
 import { Banner, Button, T } from '@/theme/ui';
+import { ScreenHeader } from '@/components/ScreenHeader';
 
 const WebView = RNWebView as any;
 
-// Početni prikaz (Tuzla), dok se ne učitaju zone ili lokacija
 const DEFAULT_CENTER = { lat: 44.5384, lng: 18.6736, zoom: 14 };
-
-// Zona se prepoznaje po oznaci (slovo) i obliku obruba, ne samo po boji.
 const COLORS = [t.zone.a, t.zone.b, t.zone.c, t.zone.d];
 const DASHES: (string | null)[] = [null, '14, 8', '2, 8', '16, 6, 2, 6'];
 const styleIndex = (code: string) => (((code.toUpperCase().charCodeAt(0) - 65) % 4) + 4) % 4;
 
 type LocStatus = 'unknown' | 'granted' | 'denied' | 'failed';
+type PaymentMethod = 'sms' | 'card';
 
 const LEAFLET_HTML = `<!DOCTYPE html>
 <html>
@@ -49,10 +50,10 @@ const LEAFLET_HTML = `<!DOCTYPE html>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #eef2f1; }
     .zone-badge {
       width: 36px; height: 36px; border-radius: 18px;
-      border: 3px solid #0b6e63; background: #fff;
+      border: 3px solid #0b2a5b; background: #fff;
       display: flex; align-items: center; justify-content: center;
       font: 700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #10201c; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      color: #0b2a5b; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
     }
     .user-dot {
       width: 14px; height: 14px; border-radius: 7px;
@@ -143,6 +144,8 @@ export default function MapScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tariffId, setTariffId] = useState<string | null>(null);
   const [vehicleId, setVehicleId] = useState<string | null>(null);
+  const [step, setStep] = useState<'details' | 'payment'>('details');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('sms');
   const [loc, setLoc] = useState<LocStatus>('unknown');
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -192,7 +195,6 @@ export default function MapScreen() {
     [focusOn],
   );
 
-  // Učitavanje zona i vozila svaki put kad se otvori ovaj tab
   useFocusEffect(
     useCallback(() => {
       let alive = true;
@@ -215,7 +217,6 @@ export default function MapScreen() {
     }, []),
   );
 
-  // Ručno ponovno lociranje (dugme "Moja lokacija")
   const detectLocation = useCallback(
     async (manual = false) => {
       if (manual) {
@@ -244,7 +245,6 @@ export default function MapScreen() {
     [resolveCoords],
   );
 
-  // Automatsko praćenje lokacije dok je ekran mape aktivan (na svakih 15m pomaka)
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -260,7 +260,6 @@ export default function MapScreen() {
           }
           setLoc('granted');
 
-          // Prvo očitavanje odmah
           const pos = await Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.High,
           });
@@ -268,7 +267,6 @@ export default function MapScreen() {
             await resolveCoords(pos.coords.latitude, pos.coords.longitude, false);
           }
 
-          // Nastavak praćenja pri pomjeranju >= 15 m
           subscription = await Location.watchPositionAsync(
             {
               accuracy: Location.Accuracy.High,
@@ -296,7 +294,6 @@ export default function MapScreen() {
     }, [resolveCoords]),
   );
 
-  // Ako lokacija nije dostupna, pokaži prvu zonu koja ima validne koordinate
   useEffect(() => {
     if (!mapReady) return;
     const firstWithCoords = zones.find(
@@ -308,7 +305,6 @@ export default function MapScreen() {
     }
   }, [zones, loc, focusOn, mapReady]);
 
-  // Iscrtavanje zona na Leaflet mapi
   useEffect(() => {
     if (!mapReady) return;
     const payload = zones.map((z) => {
@@ -327,7 +323,6 @@ export default function MapScreen() {
     webRef.current?.injectJavaScript(`window.renderZones(${JSON.stringify(payload)}); true;`);
   }, [zones, selectedId, mapReady]);
 
-  // Prikaz lokacije korisnika na Leaflet mapi
   useEffect(() => {
     if (!mapReady || !userCoords) return;
     webRef.current?.injectJavaScript(
@@ -335,17 +330,15 @@ export default function MapScreen() {
     );
   }, [userCoords, mapReady]);
 
-  // Kad se zona promijeni, izaberi prvu tarifu
   useEffect(() => {
     setTariffId(zone?.tariffs[0]?.id ?? null);
+    setStep('details');
   }, [zone]);
 
-  // Izaberi prvo vozilo dok korisnik ne izabere drugo
   useEffect(() => {
     setVehicleId((cur) => (cur && vehicles.some((v) => v.id === cur) ? cur : (vehicles[0]?.id ?? null)));
   }, [vehicles]);
 
-  // Novi izbor = novi zahtjev (novi ključ). Ponovni pokušaj istog izbora koristi isti ključ.
   useEffect(() => {
     keyRef.current = newIdempotencyKey();
   }, [vehicleId, tariffId]);
@@ -353,6 +346,7 @@ export default function MapScreen() {
   const select = (id: string) => {
     manualOverride.current = true;
     setSelectedId(id);
+    setStep('details');
     setAutoDetected(false);
     setError(null);
   };
@@ -382,6 +376,7 @@ export default function MapScreen() {
       keyRef.current = newIdempotencyKey();
       manualOverride.current = false;
       setSelectedId(null);
+      setStep('details');
       setAutoDetected(false);
       router.navigate('/sessions');
     } catch (e) {
@@ -393,166 +388,205 @@ export default function MapScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <WebView
-        ref={webRef}
-        style={StyleSheet.absoluteFill}
-        originWhitelist={['*']}
-        source={{ html: LEAFLET_HTML }}
-        javaScriptEnabled
-        domStorageEnabled
-        onLoadEnd={() => setMapReady(true)}
-        onMessage={onMapMessage}
+      <ScreenHeader
+        title="Započni parkiranje"
+        subtitle="Pronađite i platite parkiranje"
       />
 
-      <View style={styles.top} pointerEvents="box-none">
-        {loc === 'denied' || loc === 'failed' ? (
-          <Banner tone="warning">
-            Ne možemo naći tvoju lokaciju. Izaberi zonu ručno.
-          </Banner>
-        ) : null}
-        {zonesLoaded && zones.length === 0 && !error ? (
-          <Banner tone="info">Nema parking zona. Dodaj ih u bazu (supabase/seed.sql).</Banner>
-        ) : null}
-        {error && !zone ? <Banner tone="danger">{error}</Banner> : null}
-        <View style={{ flexDirection: 'row', gap: t.space[2], alignItems: 'center' }}>
-          <Button
-            title="Izaberi zonu ručno"
-            variant="secondary"
-            size="sm"
-            onPress={() => setPickerOpen(true)}
-            style={{ backgroundColor: t.color.bg }}
-          />
-          <Button
-            title={locating ? 'Tražim...' : 'Moja lokacija'}
-            variant="secondary"
-            size="sm"
-            loading={locating}
-            onPress={() => detectLocation(true)}
-            style={{ backgroundColor: t.color.bg }}
-          />
+      <View style={{ flex: 1 }}>
+        <WebView
+          ref={webRef}
+          style={StyleSheet.absoluteFill}
+          originWhitelist={['*']}
+          source={{ html: LEAFLET_HTML }}
+          javaScriptEnabled
+          domStorageEnabled
+          onLoadEnd={() => setMapReady(true)}
+          onMessage={onMapMessage}
+        />
+
+        <View style={styles.top} pointerEvents="box-none">
+          {loc === 'denied' || loc === 'failed' ? (
+            <Banner tone="warning">
+              Ne možemo naći tvoju lokaciju. Izaberi zonu ručno.
+            </Banner>
+          ) : null}
+          {zonesLoaded && zones.length === 0 && !error ? (
+            <Banner tone="info">Nema parking zona. Dodaj ih u bazu (supabase/seed.sql).</Banner>
+          ) : null}
+          {error && !zone ? <Banner tone="danger">{error}</Banner> : null}
+          <View style={{ flexDirection: 'row', gap: t.space[2], alignItems: 'center' }}>
+            <Button
+              title="Izaberi zonu ručno"
+              variant="secondary"
+              size="sm"
+              onPress={() => setPickerOpen(true)}
+              style={{ backgroundColor: t.color.bg }}
+            />
+            <Button
+              title={locating ? 'Tražim...' : 'Moja lokacija'}
+              variant="secondary"
+              size="sm"
+              loading={locating}
+              onPress={() => detectLocation(true)}
+              style={{ backgroundColor: t.color.bg }}
+            />
+          </View>
         </View>
+
+        {zone ? (
+          <View style={[styles.sheet, { maxHeight: height * 0.65 }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: t.space[4] }}>
+              {step === 'details' ? (
+                <>
+                  <View style={styles.zoneSummary}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.zoneLabel}>ODABRANA ZONA</Text>
+                      <Text style={styles.zoneName}>
+                        Zona {zone.code} - {zone.city}
+                      </Text>
+                      {autoDetected ? (
+                        <Text style={styles.autoBadge}>Automatski prepoznata lokacija</Text>
+                      ) : null}
+                      {lot && lot.zone_id === zone.id ? (
+                        <Text style={styles.lotText}>
+                          {lot.lot_name} ({Math.round(lot.distance_m)} m)
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Pressable onPress={() => setPickerOpen(true)}>
+                      <Text style={styles.changeLink}>Promijeni</Text>
+                    </Pressable>
+                  </View>
+
+                  <Text style={styles.sectionTitle}>Odaberite vozilo</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hList}>
+                    {vehicles.map((v) => {
+                      const on = v.id === vehicleId;
+                      return (
+                        <Pressable
+                          key={v.id}
+                          onPress={() => setVehicleId(v.id)}
+                          style={[styles.vehicleBox, on && styles.vehicleBoxOn]}
+                        >
+                          <Text style={styles.vehiclePlate}>{v.plate}</Text>
+                          <Text style={styles.vehicleSub}>{v.label || 'Auto'}</Text>
+                        </Pressable>
+                      );
+                    })}
+                    <Pressable
+                      onPress={() => router.navigate('/vehicles')}
+                      style={styles.addVehicleBox}
+                    >
+                      <Text style={styles.addVehicleText}>+ Dodaj vozilo</Text>
+                    </Pressable>
+                  </ScrollView>
+
+                  <Text style={styles.sectionTitle}>Trajanje</Text>
+                  <View style={styles.durationRow}>
+                    {zone.tariffs.map((x) => {
+                      const on = x.id === tariffId;
+                      return (
+                        <Pressable
+                          key={x.id}
+                          onPress={() => setTariffId(x.id)}
+                          style={[styles.durationBox, on && styles.durationBoxOn]}
+                        >
+                          <Text style={[styles.durationName, on && styles.durationTextOn]}>
+                            {x.name}
+                          </Text>
+                          <Text style={[styles.durationPrice, on && styles.durationTextOn]}>
+                            {formatMoney(x.price_cents, x.currency)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {error ? (
+                    <View style={{ marginTop: 12 }}>
+                      <Banner tone="danger">{error}</Banner>
+                    </View>
+                  ) : null}
+
+                  <Button
+                    title="Nastavi na plaćanje"
+                    size="lg"
+                    disabled={!vehicleId || !tariffId}
+                    onPress={() => setStep('payment')}
+                    style={{ marginTop: 18 }}
+                  />
+                </>
+              ) : (
+                <>
+                  <View style={styles.amountCard}>
+                    <Text style={styles.amountLabel}>Ukupan iznos</Text>
+                    <Text style={styles.amountValue}>
+                      {tariff ? formatMoney(tariff.price_cents, tariff.currency) : '0,00 KM'}
+                    </Text>
+                    <View style={styles.amountDivider} />
+                    <View style={styles.amountBottom}>
+                      <Text style={styles.amountMeta}>Zona {zone.code}</Text>
+                      <Text style={styles.amountMeta}>{tariff?.name ?? ''}</Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.sectionTitle}>Način plaćanja</Text>
+                  <Pressable
+                    onPress={() => setPaymentMethod('sms')}
+                    style={[styles.payOption, paymentMethod === 'sms' && styles.payOptionOn]}
+                  >
+                    <Ionicons name="phone-portrait-outline" size={20} color="#475569" />
+                    <Text style={styles.payLabel}>SMS Plaćanje</Text>
+                    <View style={[styles.radio, paymentMethod === 'sms' && styles.radioOn]} />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setPaymentMethod('card')}
+                    style={[styles.payOption, paymentMethod === 'card' && styles.payOptionOn]}
+                  >
+                    <Ionicons name="card-outline" size={20} color="#475569" />
+                    <Text style={styles.payLabel}>Kartično plaćanje</Text>
+                    <View style={[styles.radio, paymentMethod === 'card' && styles.radioOn]} />
+                  </Pressable>
+
+                  {error ? (
+                    <View style={{ marginTop: 12 }}>
+                      <Banner tone="danger">{error}</Banner>
+                    </View>
+                  ) : null}
+
+                  <Button
+                    title={tariff ? `Plati ${formatMoney(tariff.price_cents, tariff.currency)}` : 'Plati'}
+                    size="lg"
+                    loading={paying}
+                    onPress={pay}
+                    style={{ marginTop: 16 }}
+                  />
+                  <Button
+                    title="Nazad"
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => setStep('details')}
+                    style={{ marginTop: 6 }}
+                  />
+                  <T v="xs" color={t.color['text-muted']} style={{ marginTop: 4, textAlign: 'center' }}>
+                    Probni način: plaćanje je simulirano, ništa se ne naplaćuje.
+                  </T>
+                </>
+              )}
+            </ScrollView>
+          </View>
+        ) : null}
       </View>
 
-      {zone ? (
-        <View style={[styles.sheet, { maxHeight: height * 0.62 }]}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: t.space[4] }}>
-            <View style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <T v="lg">
-                  Zona {zone.code} · {zone.city}
-                </T>
-                <T v="sm" color={t.color['text-muted']}>
-                  {zone.name}
-                </T>
-                {autoDetected ? (
-                  <T v="xs" color={t.color.accent} style={{ fontFamily: 'Manrope_700Bold' }}>
-                    Automatski prepoznata lokacija
-                  </T>
-                ) : null}
-                {lot && lot.zone_id === zone.id ? (
-                  <T v="xs" color={t.color.accent}>
-                    Parkiralište: {lot.lot_name} ({Math.round(lot.distance_m)} m)
-                  </T>
-                ) : null}
-              </View>
-              <Button
-                title="Zatvori"
-                variant="ghost"
-                size="sm"
-                onPress={() => {
-                  manualOverride.current = true;
-                  setSelectedId(null);
-                }}
-              />
-            </View>
-
-            <T v="sm" color={t.color['text-muted']} style={styles.label}>
-              Trajanje
-            </T>
-            <View style={styles.wrap}>
-              {zone.tariffs.map((x) => {
-                const on = x.id === tariffId;
-                return (
-                  <Pressable
-                    key={x.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={`${x.name}, ${formatMoney(x.price_cents, x.currency)}${on ? ', izabrano' : ''}`}
-                    onPress={() => setTariffId(x.id)}
-                    style={[styles.option, on && styles.optionOn]}
-                  >
-                    <T v="base" style={{ fontFamily: 'Manrope_700Bold' }}>
-                      {on ? '✓ ' : ''}
-                      {x.name}
-                    </T>
-                    <T v="sm" color={t.color['text-muted']}>
-                      {formatMoney(x.price_cents, x.currency)}
-                    </T>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <T v="sm" color={t.color['text-muted']} style={styles.label}>
-              Vozilo
-            </T>
-            {vehicles.length === 0 ? (
-              <View>
-                <Banner tone="info">Dodaj prvo vozilo da počneš parkirati.</Banner>
-                <Button title="Dodaj vozilo" variant="secondary" onPress={() => router.navigate('/vehicles')} />
-              </View>
-            ) : (
-              <View style={styles.wrap}>
-                {vehicles.map((v) => {
-                  const on = v.id === vehicleId;
-                  return (
-                    <Pressable
-                      key={v.id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={`Vozilo ${v.plate}${on ? ', izabrano' : ''}`}
-                      onPress={() => setVehicleId(v.id)}
-                      style={[styles.option, on && styles.optionOn]}
-                    >
-                      <T v="base" style={{ fontFamily: 'Manrope_700Bold' }}>
-                        {on ? '✓ ' : ''}
-                        {v.plate}
-                      </T>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-
-            {error ? (
-              <View style={{ marginTop: t.space[3] }}>
-                <Banner tone="danger">{error}</Banner>
-              </View>
-            ) : null}
-
-            <Button
-              title={tariff ? `Plati ${formatMoney(tariff.price_cents, tariff.currency)} i počni` : 'Plati i počni'}
-              size="lg"
-              loading={paying}
-              disabled={!vehicleId || !tariffId}
-              onPress={pay}
-              style={{ marginTop: t.space[4] }}
-            />
-            <T v="xs" color={t.color['text-muted']} style={{ marginTop: t.space[2], textAlign: 'center' }}>
-              Probni način: plaćanje je simulirano, ništa se ne naplaćuje.
-            </T>
-          </ScrollView>
-        </View>
-      ) : null}
-
       <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: t.color.bg, paddingTop: t.space[8] }}>
-          <View style={[styles.row, { paddingHorizontal: t.space[4] }]}>
-            <T v="xl" style={{ flex: 1 }}>
-              Izaberi zonu
-            </T>
-            <Button title="Zatvori" variant="ghost" size="sm" onPress={() => setPickerOpen(false)} />
-          </View>
+        <View style={{ flex: 1, backgroundColor: t.color.bg }}>
+          <ScreenHeader
+            title="Izaberi zonu"
+            subtitle="Odaberite parking/zonu ručno"
+            onBack={() => setPickerOpen(false)}
+          />
           <FlatList
             data={zones}
             keyExtractor={(z) => z.id}
@@ -564,8 +598,6 @@ export default function MapScreen() {
             }
             renderItem={({ item }) => (
               <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Zona ${item.code}, ${item.city}, ${item.name}`}
                 onPress={() => {
                   select(item.id);
                   setPickerOpen(false);
@@ -573,14 +605,22 @@ export default function MapScreen() {
                     focusOn(item.center_lat, item.center_lng);
                   }
                 }}
-                style={styles.listRow}
+                style={styles.zonePickerRow}
               >
-                <T v="lg">
-                  {item.city} · Zona {item.code}
-                </T>
-                <T v="sm" color={t.color['text-muted']}>
-                  {item.name}
-                </T>
+                <View style={styles.zoneCodeCircle}>
+                  <Text style={styles.zoneCodeText}>{item.code}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.zonePickerTitle}>
+                    Zona {item.code} - {item.city}
+                  </Text>
+                  <Text style={styles.zonePickerSub}>{item.name}</Text>
+                </View>
+                {item.tariffs[0] ? (
+                  <Text style={styles.zonePickerPrice}>
+                    {formatMoney(item.tariffs[0].price_cents, item.tariffs[0].currency)}
+                  </Text>
+                ) : null}
               </Pressable>
             )}
           />
@@ -598,33 +638,132 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: t.color.bg,
-    borderTopLeftRadius: t.radius.lg,
-    borderTopRightRadius: t.radius.lg,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
     elevation: 12,
-    shadowColor: '#10201c',
-    shadowOpacity: 0.16,
+    shadowColor: '#0b2a5b',
+    shadowOpacity: 0.18,
     shadowRadius: 20,
-    shadowOffset: { width: 0, height: -8 },
+    shadowOffset: { width: 0, height: -6 },
   },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space[2] },
-  label: { marginTop: t.space[4], marginBottom: t.space[2] },
-  option: {
-    minHeight: t.size.touch,
-    minWidth: 96,
-    justifyContent: 'center',
-    paddingHorizontal: t.space[4],
-    paddingVertical: t.space[2],
-    borderRadius: t.radius.md,
+  zoneSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: t.color.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: t.color.border,
+  },
+  zoneLabel: { fontSize: 11, fontWeight: '700', color: '#64748b' },
+  zoneName: { fontSize: 18, fontWeight: '700', color: t.color.text, marginTop: 2 },
+  autoBadge: { fontSize: 12, fontWeight: '700', color: t.color.accent, marginTop: 3 },
+  lotText: { fontSize: 12, color: '#475569', marginTop: 2 },
+  changeLink: { fontSize: 14, fontWeight: '700', color: t.color.accent },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: t.color.text, marginTop: 16, marginBottom: 10 },
+  hList: { gap: 10 },
+  vehicleBox: {
+    minWidth: 132,
+    padding: 12,
+    borderRadius: 12,
     borderWidth: 2,
     borderColor: t.color.border,
-    backgroundColor: t.color.bg,
+    backgroundColor: '#ffffff',
   },
-  optionOn: { borderColor: t.color.accent, backgroundColor: t.color['surface-accent'] },
-  listRow: {
-    minHeight: t.size.touch,
-    paddingVertical: t.space[3],
-    borderBottomWidth: 1,
-    borderBottomColor: t.color.border,
+  vehicleBoxOn: {
+    borderColor: t.color.accent,
+    backgroundColor: t.color['surface-accent'],
   },
+  vehiclePlate: { fontSize: 16, fontWeight: '700', color: t.color.text },
+  vehicleSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  addVehicleBox: {
+    minWidth: 124,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addVehicleText: { fontSize: 14, fontWeight: '600', color: '#64748b' },
+  durationRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  durationBox: {
+    flex: 1,
+    minWidth: '45%',
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: t.color.border,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+  },
+  durationBoxOn: {
+    backgroundColor: t.color.accent,
+    borderColor: t.color.accent,
+  },
+  durationName: { fontSize: 17, fontWeight: '700', color: t.color.text },
+  durationPrice: { fontSize: 14, color: '#64748b', marginTop: 4 },
+  durationTextOn: { color: '#ffffff' },
+  amountCard: {
+    backgroundColor: t.color.accent,
+    borderRadius: 16,
+    padding: 18,
+  },
+  amountLabel: { fontSize: 13, color: '#cbd5e1' },
+  amountValue: { fontSize: 30, fontWeight: '800', color: '#ffffff', marginTop: 4 },
+  amountDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.25)', marginVertical: 12 },
+  amountBottom: { flexDirection: 'row', justifyContent: 'space-between' },
+  amountMeta: { fontSize: 14, fontWeight: '600', color: '#e2e8f0' },
+  payOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: t.color.border,
+    backgroundColor: '#ffffff',
+    marginBottom: 10,
+    gap: 12,
+  },
+  payOptionOn: {
+    backgroundColor: t.color['surface-accent'],
+    borderColor: t.color.accent,
+  },
+  payLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: t.color.text },
+  radio: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: '#cbd5e1',
+  },
+  radioOn: {
+    borderColor: t.color.accent,
+    backgroundColor: t.color.accent,
+  },
+  zonePickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: t.color.border,
+    marginBottom: 10,
+    gap: 12,
+  },
+  zoneCodeCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: t.color['surface-accent'],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoneCodeText: { fontSize: 16, fontWeight: '700', color: t.color.accent },
+  zonePickerTitle: { fontSize: 16, fontWeight: '700', color: t.color.text },
+  zonePickerSub: { fontSize: 13, color: '#64748b' },
+  zonePickerPrice: { fontSize: 15, fontWeight: '700', color: t.color.text },
 });
