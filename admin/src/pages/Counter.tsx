@@ -532,7 +532,6 @@ function SellForm({
       return;
     }
     const rows = (data as unknown as ExistingPermit[]) ?? [];
-    // Ako postoji tačno jedan rezultat, odmah ga učitaj i popuni sva polja
     if (rows.length === 1) {
       applyRenewal(rows[0]);
       setLookupResults(null);
@@ -541,7 +540,6 @@ function SellForm({
     }
   }
 
-  // Automatska pretraga dok kucaš (nakon 3+ znaka, kratka pauza od 400ms)
   useEffect(() => {
     const q = lookupQuery.trim();
     if (q.length < 3) {
@@ -559,28 +557,45 @@ function SellForm({
     setLoadedPermit(p);
     setPlate(p.plate);
     if (p.permit_type_id) setTypeId(p.permit_type_id);
-    const existingName =
-      p.customer_name ||
-      (typeof p.holder_label === 'string' ? p.holder_label : '') ||
-      '';
-    setHolder(existingName);
-    if (p.is_legal_entity) {
+
+    const legal = Boolean(
+      p.is_legal_entity ||
+        (p.company_name && p.company_name.trim() !== '') ||
+        (p.company_id_broj && p.company_id_broj.trim() !== '') ||
+        (p.company_pdv_broj && p.company_pdv_broj.trim() !== ''),
+    );
+
+    const labelStr = typeof p.holder_label === 'string' ? p.holder_label.trim() : '';
+    const custStr = typeof p.customer_name === 'string' ? p.customer_name.trim() : '';
+    const compStr = typeof p.company_name === 'string' ? p.company_name.trim() : '';
+
+    if (legal) {
       setIsLegal(true);
-      setCompanyName(p.company_name || '');
+      setCompanyName(compStr || labelStr);
+      setHolder(custStr && custStr !== compStr ? custStr : '');
       setCompanyAddress(p.company_address || '');
       setCompanyCity(p.company_city || '75000 Tuzla');
       setCompanyIdBroj(p.company_id_broj || '');
       setCompanyPdvBroj(p.company_pdv_broj || '');
-      if (p.payment_method === 'Virman' || p.payment_method === 'Gotovina' || p.payment_method === 'Kartica') {
+      setFiscalNo(p.fiscal_receipt_number || '');
+      if (
+        p.payment_method === 'Virman' ||
+        p.payment_method === 'Gotovina' ||
+        p.payment_method === 'Kartica'
+      ) {
         setInvoicePaymentMethod(p.payment_method);
       }
     } else {
       setIsLegal(false);
+      setHolder(custStr || labelStr);
       setCompanyName('');
       setCompanyAddress('');
+      setCompanyCity('75000 Tuzla');
       setCompanyIdBroj('');
       setCompanyPdvBroj('');
+      setFiscalNo(p.fiscal_receipt_number || '');
     }
+
     setLookupResults(null);
     touch();
   }
@@ -611,6 +626,7 @@ function SellForm({
         company_city: isLegal ? companyCity.trim() || null : null,
         company_id_broj: isLegal ? companyIdBroj.trim() || null : null,
         company_pdv_broj: isLegal ? companyPdvBroj.trim() || null : null,
+        fiscal_receipt_number: fiscalNo.trim() || loadedPermit.fiscal_receipt_number || null,
         payment_method: isLegal ? invoicePaymentMethod : METHOD_LABEL[method] ?? method,
       })
       .eq('id', loadedPermit.id)
@@ -639,6 +655,7 @@ function SellForm({
       company_city: isLegal ? companyCity.trim() || null : null,
       company_id_broj: isLegal ? companyIdBroj.trim() || null : null,
       company_pdv_broj: isLegal ? companyPdvBroj.trim() || null : null,
+      fiscal_receipt_number: fiscalNo.trim() || loadedPermit.fiscal_receipt_number || null,
       payment_method: isLegal ? invoicePaymentMethod : METHOD_LABEL[method] ?? method,
     };
     setLoadedPermit(updated);
@@ -781,10 +798,8 @@ function SellForm({
             {lookupResults.map((p) => {
               const displayName =
                 p.is_legal_entity
-                  ? p.company_name
-                  : p.customer_name ||
-                    (typeof p.holder_label === 'string' ? p.holder_label : '') ||
-                    'Bez imena';
+                  ? p.company_name || p.holder_label || 'Pravno lice'
+                  : p.customer_name || p.holder_label || 'Bez imena';
               return (
                 <div
                   key={p.id}
@@ -840,10 +855,8 @@ function SellForm({
             Kupac / Firma:{' '}
             <strong>
               {loadedPermit.is_legal_entity
-                ? loadedPermit.company_name || '—'
-                : loadedPermit.customer_name ||
-                  (typeof loadedPermit.holder_label === 'string' ? loadedPermit.holder_label : '') ||
-                  'Bez imena'}
+                ? loadedPermit.company_name || loadedPermit.holder_label || '—'
+                : loadedPermit.customer_name || loadedPermit.holder_label || 'Bez imena'}
             </strong>
             {loadedPermit.is_legal_entity && loadedPermit.company_address
               ? ` · ${loadedPermit.company_address}`
