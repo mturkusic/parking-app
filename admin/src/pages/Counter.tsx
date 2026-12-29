@@ -12,14 +12,19 @@ type ExistingPermit = {
   plate: string;
   permit_type_id: string | null;
   customer_name?: string | null;
+  holder?: string | null;
+  holder_name?: string | null;
   is_legal_entity?: boolean | null;
   company_name?: string | null;
   company_address?: string | null;
   company_city?: string | null;
   company_id_broj?: string | null;
   company_pdv_broj?: string | null;
+  invoice_number?: string | null;
+  fiscal_receipt_number?: string | null;
   payment_method?: string | null;
   permit_type?: { name: string } | null;
+  [key: string]: unknown;
 };
 type Sale = {
   id: string;
@@ -513,9 +518,7 @@ function SellForm({
     const cleanPlate = normalizePlate(q);
     const { data, error } = await supabase
       .from('permits')
-      .select(
-        'id, plate, permit_type_id, customer_name, is_legal_entity, company_name, company_address, company_city, company_id_broj, company_pdv_broj, payment_method, permit_type:permit_types(name)',
-      )
+      .select('*, permit_type:permit_types(name)')
       .or(
         `plate.ilike.%${cleanPlate}%,customer_name.ilike.%${q}%,company_name.ilike.%${q}%`,
       )
@@ -533,7 +536,12 @@ function SellForm({
     setLoadedPermit(p);
     setPlate(p.plate);
     if (p.permit_type_id) setTypeId(p.permit_type_id);
-    setHolder(p.customer_name || '');
+    const existingName =
+      p.customer_name ||
+      (typeof p.holder === 'string' ? p.holder : '') ||
+      (typeof p.holder_name === 'string' ? p.holder_name : '') ||
+      '';
+    setHolder(existingName);
     if (p.is_legal_entity) {
       setIsLegal(true);
       setCompanyName(p.company_name || '');
@@ -729,37 +737,44 @@ function SellForm({
 
         {lookupResults && lookupResults.length > 0 && (
           <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {lookupResults.map((p) => (
-              <div
-                key={p.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '6px 8px',
-                  background: '#fff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 6,
-                  fontSize: 12,
-                }}
-              >
-                <div>
-                  <strong>{p.plate}</strong> · {p.permit_type?.name ?? 'Karta'}
-                  <div className="muted" style={{ fontSize: 11 }}>
-                    {p.is_legal_entity ? p.company_name : p.customer_name || 'Bez imena'}
+            {lookupResults.map((p) => {
+              const displayName =
+                p.is_legal_entity
+                  ? p.company_name
+                  : p.customer_name ||
+                    (typeof p.holder === 'string' ? p.holder : '') ||
+                    (typeof p.holder_name === 'string' ? p.holder_name : '') ||
+                    'Bez imena';
+              return (
+                <div
+                  key={p.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '6px 8px',
+                    background: '#fff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 6,
+                    fontSize: 12,
+                  }}
+                >
+                  <div>
+                    <strong>{p.plate}</strong> · {p.permit_type?.name ?? 'Karta'}
+                    <div className="muted" style={{ fontSize: 11 }}>{displayName}</div>
                   </div>
+                  <button className="btn small primary" type="button" onClick={() => applyRenewal(p)}>
+                    Učitaj / Produži
+                  </button>
                 </div>
-                <button className="btn small primary" type="button" onClick={() => applyRenewal(p)}>
-                  Učitaj / Produži
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Pregled trenutnih podataka iz baze za učitanu kartu */}
+      {/* Pregled svih trenutnih podataka iz baze za učitanu kartu */}
       {loadedPermit && (
         <div
           style={{
@@ -786,7 +801,10 @@ function SellForm({
             <strong>
               {loadedPermit.is_legal_entity
                 ? loadedPermit.company_name || '—'
-                : loadedPermit.customer_name || 'Bez imena'}
+                : loadedPermit.customer_name ||
+                  (typeof loadedPermit.holder === 'string' ? loadedPermit.holder : '') ||
+                  (typeof loadedPermit.holder_name === 'string' ? loadedPermit.holder_name : '') ||
+                  'Bez imena'}
             </strong>
             {loadedPermit.is_legal_entity && loadedPermit.company_address
               ? ` · ${loadedPermit.company_address}`
@@ -801,6 +819,29 @@ function SellForm({
               <strong>{loadedPermit.company_pdv_broj || '—'}</strong>
             </div>
           )}
+          <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '4px 12px', color: '#334155' }}>
+            {loadedPermit.payment_method && (
+              <span>Način plaćanja: <strong>{loadedPermit.payment_method}</strong></span>
+            )}
+            {loadedPermit.invoice_number && (
+              <span>A4 račun: <strong>{loadedPermit.invoice_number}</strong></span>
+            )}
+            {loadedPermit.fiscal_receipt_number && (
+              <span>Fiskalni: <strong>{loadedPermit.fiscal_receipt_number}</strong></span>
+            )}
+            {typeof loadedPermit.status === 'string' && (
+              <span>Status: <strong>{loadedPermit.status}</strong></span>
+            )}
+            {typeof loadedPermit.starts_at === 'string' && (
+              <span>Od: <strong>{dateTime(loadedPermit.starts_at)}</strong></span>
+            )}
+            {typeof loadedPermit.ends_at === 'string' && (
+              <span>Do: <strong>{dateTime(loadedPermit.ends_at)}</strong></span>
+            )}
+            {typeof loadedPermit.created_at === 'string' && (
+              <span>Uneseno: <strong>{dateTime(loadedPermit.created_at)}</strong></span>
+            )}
+          </div>
         </div>
       )}
 
