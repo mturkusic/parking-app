@@ -468,12 +468,14 @@ function SellForm({
   const [invoicePaymentMethod, setInvoicePaymentMethod] = useState<'Virman' | 'Gotovina' | 'Kartica'>('Virman');
   const [fiscalNo, setFiscalNo] = useState('');
 
-  // Brza pretraga postojećih karata (po tablicama ili imenu i prezimenu)
+  // Brza pretraga postojećih karata i trenutno učitana karta
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupResults, setLookupResults] = useState<ExistingPermit[] | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
+  const [loadedPermit, setLoadedPermit] = useState<ExistingPermit | null>(null);
 
   const [busy, setBusy] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
   const key = useRef(newKey());
   const touch = () => {
     key.current = newKey();
@@ -485,6 +487,20 @@ function SellForm({
 
   const type = types.find((t) => t.id === typeId);
   const pl = normalizePlate(plate);
+
+  function clearLoaded() {
+    setLoadedPermit(null);
+    setPlate('');
+    setHolder('');
+    setIsLegal(false);
+    setCompanyName('');
+    setCompanyAddress('');
+    setCompanyCity('75000 Tuzla');
+    setCompanyIdBroj('');
+    setCompanyPdvBroj('');
+    setFiscalNo('');
+    touch();
+  }
 
   async function searchExisting() {
     onError(null);
@@ -514,6 +530,7 @@ function SellForm({
   }
 
   function applyRenewal(p: ExistingPermit) {
+    setLoadedPermit(p);
     setPlate(p.plate);
     if (p.permit_type_id) setTypeId(p.permit_type_id);
     setHolder(p.customer_name || '');
@@ -529,9 +546,66 @@ function SellForm({
       }
     } else {
       setIsLegal(false);
+      setCompanyName('');
+      setCompanyAddress('');
+      setCompanyIdBroj('');
+      setCompanyPdvBroj('');
     }
     setLookupResults(null);
     touch();
+  }
+
+  async function saveChangesOnly() {
+    if (!loadedPermit) return;
+    onError(null);
+    if (pl.length < 3 || pl.length > 12) {
+      onError('Tablica nije ispravna (3 do 12 slova i brojeva).');
+      return;
+    }
+    if (isLegal && !companyName.trim()) {
+      onError('Upiši naziv pravnog lica / firme.');
+      return;
+    }
+
+    setSavingEdit(true);
+    const { error } = await supabase
+      .from('permits')
+      .update({
+        plate: pl,
+        permit_type_id: typeId || loadedPermit.permit_type_id,
+        is_legal_entity: isLegal,
+        customer_name: holder.trim() || null,
+        company_name: isLegal ? companyName.trim() : null,
+        company_address: isLegal ? companyAddress.trim() || null : null,
+        company_city: isLegal ? companyCity.trim() || null : null,
+        company_id_broj: isLegal ? companyIdBroj.trim() || null : null,
+        company_pdv_broj: isLegal ? companyPdvBroj.trim() || null : null,
+        payment_method: isLegal ? invoicePaymentMethod : METHOD_LABEL[method] ?? method,
+      })
+      .eq('id', loadedPermit.id);
+    setSavingEdit(false);
+
+    if (error) {
+      onError(`Izmjena nije sačuvana: ${error.message}`);
+      return;
+    }
+
+    const updated: ExistingPermit = {
+      ...loadedPermit,
+      plate: pl,
+      permit_type_id: typeId || loadedPermit.permit_type_id,
+      permit_type: type ? { name: type.name } : loadedPermit.permit_type,
+      is_legal_entity: isLegal,
+      customer_name: holder.trim() || null,
+      company_name: isLegal ? companyName.trim() : null,
+      company_address: isLegal ? companyAddress.trim() || null : null,
+      company_city: isLegal ? companyCity.trim() || null : null,
+      company_id_broj: isLegal ? companyIdBroj.trim() || null : null,
+      company_pdv_broj: isLegal ? companyPdvBroj.trim() || null : null,
+      payment_method: isLegal ? invoicePaymentMethod : METHOD_LABEL[method] ?? method,
+    };
+    setLoadedPermit(updated);
+    onSold(`Podaci za kartu ${pl} su uspješno izmijenjeni u bazi (bez nove naplate).`);
   }
 
   async function submit(e: React.FormEvent) {
@@ -567,7 +641,6 @@ function SellForm({
     const rn = (pay.data as { receipt_number: string | null } | null)?.receipt_number ?? null;
     const invoiceNum = rn || `1058-${Date.now().toString().slice(-4)}`;
 
-    // Sačuvaj dodatne podatke na karti (ime kupca / pravno lice / broj računa)
     await supabase
       .from('permits')
       .update({
@@ -587,7 +660,7 @@ function SellForm({
     setBusy(false);
 
     onSold(
-      `Karta izdata: ${pl}, ${type.name}, ${money(type.price_cents, type.currency)} (${METHOD_LABEL[method]}).${rn ? ` Račun ${rn}.` : ''}`,
+      `${loadedPermit ? 'Karta produžena' : 'Karta izdata'}: ${pl}, ${type.name}, ${money(type.price_cents, type.currency)} (${METHOD_LABEL[method]}).${rn ? ` Račun ${rn}.` : ''}`,
     );
 
     const today = formatBsDate(new Date());
@@ -611,7 +684,7 @@ function SellForm({
         referentName,
       });
     } else {
-      printReceipt('Potvrda o prodaji karte', [
+      printReceipt(loadedPermit ? 'Potvrda o produženju karte' : 'Potvrda o prodaji karte', [
         ['Račun', rn ?? '—'],
         ['Tablica', pl],
         ['Vrsta karte', type.name],
@@ -622,25 +695,16 @@ function SellForm({
       ]);
     }
 
-    setPlate('');
-    setHolder('');
-    setFiscalNo('');
-    if (isLegal) {
-      setCompanyName('');
-      setCompanyAddress('');
-      setCompanyIdBroj('');
-      setCompanyPdvBroj('');
-    }
-    touch();
+    clearLoaded();
   }
 
   return (
     <form className="panel" onSubmit={submit} style={{ margin: 0 }}>
       <h2>Prodaj / produži kartu</h2>
 
-      {/* Pretraga postojeće karte za produženje klikom */}
+      {/* Pretraga postojeće karte */}
       <div style={{ marginBottom: 14, padding: 10, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Brza pretraga za produženje (tablica ili ime)</div>
+        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Brza pretraga za izmjenu ili produženje (tablica ili ime)</div>
         <div style={{ display: 'flex', gap: 6 }}>
           <input
             value={lookupQuery}
@@ -687,13 +751,58 @@ function SellForm({
                   </div>
                 </div>
                 <button className="btn small primary" type="button" onClick={() => applyRenewal(p)}>
-                  Produži
+                  Učitaj / Produži
                 </button>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      {/* Pregled trenutnih podataka iz baze za učitanu kartu */}
+      {loadedPermit && (
+        <div
+          style={{
+            marginBottom: 14,
+            padding: 10,
+            background: '#eff6ff',
+            border: '1px solid #93c5fd',
+            borderRadius: 8,
+            fontSize: 12,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+            <strong style={{ color: '#1e3a8a' }}>Trenutni podaci u bazi: {loadedPermit.plate}</strong>
+            <button className="btn small" type="button" onClick={clearLoaded}>
+              Odustani
+            </button>
+          </div>
+          <div>
+            Karta: <strong>{loadedPermit.permit_type?.name ?? '—'}</strong> · Tip:{' '}
+            <strong>{loadedPermit.is_legal_entity ? 'Pravno lice' : 'Fizičko lice'}</strong>
+          </div>
+          <div>
+            Kupac / Firma:{' '}
+            <strong>
+              {loadedPermit.is_legal_entity
+                ? loadedPermit.company_name || '—'
+                : loadedPermit.customer_name || 'Bez imena'}
+            </strong>
+            {loadedPermit.is_legal_entity && loadedPermit.company_address
+              ? ` · ${loadedPermit.company_address}`
+              : ''}
+            {loadedPermit.is_legal_entity && loadedPermit.company_city
+              ? `, ${loadedPermit.company_city}`
+              : ''}
+          </div>
+          {loadedPermit.is_legal_entity && (loadedPermit.company_id_broj || loadedPermit.company_pdv_broj) && (
+            <div>
+              ID: <strong>{loadedPermit.company_id_broj || '—'}</strong> · PDV:{' '}
+              <strong>{loadedPermit.company_pdv_broj || '—'}</strong>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tip kupca: Fizičko / Pravno lice */}
       <div className="radios" role="radiogroup" style={{ marginBottom: 12 }}>
@@ -767,11 +876,25 @@ function SellForm({
         </div>
       </div>
 
-      <button className="btn primary" type="submit" disabled={busy || !type}>
-        {busy
-          ? 'Obrada…'
-          : `Naplati${type ? ' ' + money(type.price_cents, type.currency) : ''} i izdaj ${isLegal ? 'A4 račun' : 'kartu'}`}
-      </button>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {loadedPermit && (
+          <button
+            className="btn"
+            type="button"
+            disabled={savingEdit || busy}
+            onClick={saveChangesOnly}
+          >
+            {savingEdit ? 'Čuvanje…' : 'Sačuvaj izmjene (bez naplate)'}
+          </button>
+        )}
+        <button className="btn primary" type="submit" disabled={busy || savingEdit || !type}>
+          {busy
+            ? 'Obrada…'
+            : loadedPermit
+              ? `Naplati${type ? ' ' + money(type.price_cents, type.currency) : ''} i produži (${isLegal ? 'A4' : 'fiskalni'})`
+              : `Naplati${type ? ' ' + money(type.price_cents, type.currency) : ''} i izdaj ${isLegal ? 'A4 račun' : 'kartu'}`}
+        </button>
+      </div>
       <p className="hint">Probni način: plaćanje i račun nisu fiskalizirani.</p>
     </form>
   );
