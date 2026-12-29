@@ -40,26 +40,68 @@ export default function InvoiceA4({
 
   return (
     <div
+      className="invoice-modal-overlay"
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
         background: 'rgba(15, 23, 42, 0.72)',
         overflowY: 'auto',
+        overflowX: 'auto',
         padding: '24px 12px',
       }}
     >
       <style>{`
-        /* Reset globalnih stilova aplikacije unutar A4 računa */
+        /* Čvrst reset globalnih stilova aplikacije unutar A4 računa */
+        #invoice-a4-print,
+        #invoice-a4-print * {
+          box-sizing: border-box !important;
+        }
+
         #invoice-a4-print table {
+          display: table !important;
           width: 100% !important;
+          min-width: 0 !important;
+          max-width: 100% !important;
           border-collapse: collapse !important;
+          table-layout: fixed !important;
           background: transparent !important;
           box-shadow: none !important;
           margin: 0 !important;
+          border: none !important;
         }
+
+        #invoice-a4-print colgroup {
+          display: table-column-group !important;
+        }
+
+        #invoice-a4-print col {
+          display: table-column !important;
+        }
+
+        #invoice-a4-print thead {
+          display: table-header-group !important;
+        }
+
+        #invoice-a4-print tbody {
+          display: table-row-group !important;
+        }
+
+        #invoice-a4-print tr {
+          display: table-row !important;
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+
         #invoice-a4-print th,
         #invoice-a4-print td {
+          display: table-cell !important;
+          width: auto !important;
+          min-width: 0 !important;
+          max-width: none !important;
           background: transparent !important;
           color: #000 !important;
           border-left: none !important;
@@ -67,42 +109,96 @@ export default function InvoiceA4({
           box-shadow: none !important;
           text-transform: none !important;
           letter-spacing: normal !important;
-          font-size: 10px !important;
+          white-space: normal !important;
+          word-break: break-word !important;
+          font-size: 9.5px !important;
           line-height: 1.25 !important;
+          float: none !important;
         }
+
+        /* Potpuno ugasi mobilne pseudo-labele ako ih globalni CSS dodaje */
+        #invoice-a4-print td::before,
+        #invoice-a4-print th::before,
+        #invoice-a4-print td::after,
+        #invoice-a4-print th::after {
+          content: none !important;
+          display: none !important;
+        }
+
         #invoice-a4-print th {
           font-weight: 700 !important;
           border-top: 1px solid #000 !important;
           border-bottom: 1px solid #000 !important;
         }
+
         #invoice-a4-print .inv-items td {
           border-top: none !important;
           border-bottom: 1px solid #000 !important;
         }
+
+        #invoice-a4-print .inv-vat th {
+          border-top: 1px solid #000 !important;
+          border-bottom: 1px solid #000 !important;
+        }
+
         #invoice-a4-print .inv-vat td {
           border-top: none !important;
           border-bottom: none !important;
         }
 
+        @page {
+          size: A4 portrait;
+          margin: 0;
+        }
+
         @media print {
+          html,
+          body {
+            width: 210mm !important;
+            height: 297mm !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden !important;
+            background: #fff !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+
           body * {
             visibility: hidden !important;
           }
+
+          .invoice-modal-overlay {
+            position: static !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: #fff !important;
+            overflow: visible !important;
+          }
+
           #invoice-a4-print,
           #invoice-a4-print * {
             visibility: visible !important;
           }
+
           #invoice-a4-print {
             position: fixed !important;
             left: 0 !important;
             top: 0 !important;
             width: 210mm !important;
+            height: 297mm !important;
             min-height: 297mm !important;
+            max-height: 297mm !important;
             margin: 0 !important;
             padding: 12mm 14mm !important;
             box-shadow: none !important;
             border-radius: 0 !important;
+            overflow: hidden !important;
+            page-break-after: avoid !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
           }
+
           .no-print {
             display: none !important;
           }
@@ -283,7 +379,7 @@ export default function InvoiceA4({
           </div>
 
           {/* TABELA STAVKI */}
-          <table className="inv-items" style={{ tableLayout: 'fixed' }}>
+          <table className="inv-items" style={{ tableLayout: 'fixed', width: '100%' }}>
             <colgroup>
               <col style={{ width: '5%' }} />
               <col style={{ width: '35%' }} />
@@ -329,7 +425,7 @@ export default function InvoiceA4({
           </table>
 
           {/* UKUPNO KM (poravnato po istim kolonama kao tabela) */}
-          <table className="inv-vat" style={{ tableLayout: 'fixed', marginTop: 4, marginBottom: 14 }}>
+          <table className="inv-vat" style={{ tableLayout: 'fixed', width: '100%', marginTop: 4, marginBottom: 14 }}>
             <colgroup>
               <col style={{ width: '54%' }} />
               <col style={{ width: '9%' }} />
@@ -340,7 +436,9 @@ export default function InvoiceA4({
             </colgroup>
             <tbody>
               <tr>
-                <td style={{ textAlign: 'right', padding: '4px 6px', fontWeight: 700 }}>Ukupno KM:</td>
+                <td style={{ textAlign: 'right', padding: '4px 6px', fontWeight: 700, borderTop: 'none', borderBottom: 'none' }}>
+                  Ukupno KM:
+                </td>
                 <td />
                 <td style={{ textAlign: 'right', padding: '4px 2px', fontWeight: 700 }}>{fmt(net)}</td>
                 <td style={{ textAlign: 'right', padding: '4px 2px', fontWeight: 700 }}>{fmt(vat)}</td>
@@ -363,14 +461,14 @@ export default function InvoiceA4({
             <div style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>
               Način plaćanja: <strong>{data.paymentMethod}</strong>
             </div>
-            <div style={{ width: 320 }}>
-              <table className="inv-vat">
+            <div style={{ width: 320, maxWidth: '100%', flexShrink: 0 }}>
+              <table className="inv-vat" style={{ tableLayout: 'fixed', width: '100%' }}>
                 <thead>
                   <tr>
-                    <th style={{ textAlign: 'left', padding: '3px 4px' }}>PDV</th>
-                    <th style={{ textAlign: 'right', padding: '3px 4px' }}>Ukupno bez PDV-a</th>
-                    <th style={{ textAlign: 'right', padding: '3px 4px' }}>Iznos PDV-a</th>
-                    <th style={{ textAlign: 'right', padding: '3px 4px' }}>Ukupno sa PDV-om</th>
+                    <th style={{ textAlign: 'left', padding: '3px 4px', width: '16%' }}>PDV</th>
+                    <th style={{ textAlign: 'right', padding: '3px 4px', width: '28%' }}>Ukupno bez PDV-a</th>
+                    <th style={{ textAlign: 'right', padding: '3px 4px', width: '26%' }}>Iznos PDV-a</th>
+                    <th style={{ textAlign: 'right', padding: '3px 4px', width: '30%' }}>Ukupno sa PDV-om</th>
                   </tr>
                 </thead>
                 <tbody>
