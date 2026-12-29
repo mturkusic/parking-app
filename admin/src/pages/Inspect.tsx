@@ -7,9 +7,48 @@ import ViolationSheet from './ViolationSheet';
 
 type Zone = { id: string; code: string; name: string };
 type VType = { id: string; name: string; amount_cents: number; currency: string };
-type Verdict = { valid: boolean; source: string; valid_until: string | null; plate: string };
 
-const SOURCE: Record<string, string> = { session: 'plaćena parking sesija', permit: 'pretplatna karta' };
+type ActiveSession = {
+  id: string;
+  plate: string;
+  start_at: string;
+  end_at: string;
+  total_cents: number;
+  currency: string;
+  receipt_number: string | null;
+  zone_code: string | null;
+  zone_name: string | null;
+  zone_city: string | null;
+};
+
+type ActiveLongterm = {
+  id: string;
+  plate: string;
+  valid_from: string;
+  valid_until: string;
+  type_name: string | null;
+  zone_code: string | null;
+};
+
+type HistoryItem = {
+  id: string;
+  plate: string;
+  start_at: string;
+  end_at: string;
+  total_cents: number;
+  currency: string;
+  status: string;
+  zone_code: string | null;
+  zone_name: string | null;
+};
+
+type CheckResult = {
+  plate: string;
+  has_valid: boolean;
+  active_session: ActiveSession | null;
+  active_longterm: ActiveLongterm | null;
+  recent_history: HistoryItem[];
+};
 
 function loadZone(): string {
   try { return localStorage.getItem('parking.zone') ?? ''; } catch { return ''; }
@@ -24,7 +63,7 @@ export default function Inspect() {
   const [mine, setMine] = useState<ViolationRow[]>([]);
   const [zoneId, setZoneId] = useState(loadZone());
   const [plate, setPlate] = useState('');
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [result, setResult] = useState<CheckResult | null>(null);
   const [typeId, setTypeId] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -82,33 +121,59 @@ export default function Inspect() {
 
   const pl = normalizePlate(plate);
   const type = types.find((t) => t.id === typeId);
-  const resetVerdict = () => { setVerdict(null); setNotice(null); key.current = newKey(); };
+  const resetResult = () => { setResult(null); setNotice(null); key.current = newKey(); };
 
   async function check(e: React.FormEvent) {
-    e.preventDefault(); setError(null); setNotice(null);
-    if (pl.length < 3 || pl.length > 12) { setError('Tablica nije ispravna (3 do 12 slova i brojeva).'); return; }
-    if (!zoneId) { setError('Izaberi zonu.'); return; }
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    if (pl.length < 3 || pl.length > 12) {
+      setError('Tablica nije ispravna (3 do 12 slova i brojeva).');
+      return;
+    }
     setBusy(true);
-    const { data, error: er } = await supabase.rpc('check_plate', { p_plate: pl, p_zone_id: zoneId });
+    const { data, error: er } = await supabase.rpc('check_plate_all_zones', { p_plate: pl });
     setBusy(false);
-    if (er) { setError(errorText(er)); setVerdict(null); return; }
-    const r = (data as { valid: boolean; source: string; valid_until: string | null }[])[0];
-    setVerdict({ ...r, plate: pl });
+    if (er) {
+      setError(errorText(er));
+      setResult(null);
+      return;
+    }
+    const r = data as {
+      has_valid: boolean;
+      active_session: ActiveSession | null;
+      active_longterm: ActiveLongterm | null;
+      recent_history: HistoryItem[];
+    };
+    setResult({
+      plate: pl,
+      has_valid: !!r?.has_valid,
+      active_session: r?.active_session ?? null,
+      active_longterm: r?.active_longterm ?? null,
+      recent_history: Array.isArray(r?.recent_history) ? r.recent_history : [],
+    });
   }
 
   async function issue() {
-    if (!verdict || verdict.valid || !type) return;
+    if (!result || result.has_valid || !type) return;
+    if (!zoneId) { setError('Izaberi zonu za izdavanje naloga.'); return; }
     setError(null);
-    if (!window.confirm(`Izdati nalog za ${verdict.plate}: ${type.name}, ${money(type.amount_cents, type.currency)}?`)) return;
+    if (!window.confirm(`Izdati nalog za ${result.plate}: ${type.name}, ${money(type.amount_cents, type.currency)}?`)) return;
     setBusy(true);
     const { data, error: er } = await supabase.rpc('issue_violation', {
-      p_plate: verdict.plate, p_zone_id: zoneId, p_type_id: type.id,
-      p_note: note.trim() || null, p_idempotency_key: key.current,
+      p_plate: result.plate,
+      p_zone_id: zoneId,
+      p_type_id: type.id,
+      p_note: note.trim() || null,
+      p_idempotency_key: key.current,
     });
     setBusy(false);
     if (er) { setError(errorText(er)); return; }
-    setNotice(`Nalog je izdat za ${verdict.plate}.`);
-    setVerdict(null); setPlate(''); setNote(''); key.current = newKey();
+    setNotice(`Nalog je izdat za ${result.plate}.`);
+    setResult(null);
+    setPlate('');
+    setNote('');
+    key.current = newKey();
     loadMine();
     setSheetId(data as string);
   }
@@ -116,34 +181,89 @@ export default function Inspect() {
   return (
     <>
       <h1>Kontrola</h1>
-      <p className="muted">Upiši tablicu i provjeri važi li parking. Ako ne važi, izdaj nalog.</p>
+      <p className="muted">
+        Upiši tablicu — automatski se provjeravaju sve zone i dugoročne karte. Ako ne važi, prikaže se istorija zadnjih 7 dana.
+      </p>
       {error && <div className="error" role="alert">{error}</div>}
       {notice && <div className="success" role="status">{notice}</div>}
 
       <form className="panel" onSubmit={check}>
         <div className="formgrid">
-          <label className="field">Zona
-            <select value={zoneId} onChange={(e) => { setZoneId(e.target.value); saveZone(e.target.value); resetVerdict(); }}>
+          <label className="field">Zona (za nalog)
+            <select value={zoneId} onChange={(e) => { setZoneId(e.target.value); saveZone(e.target.value); }}>
               {zones.map((z) => <option key={z.id} value={z.id}>{z.code} · {z.name}</option>)}
             </select>
           </label>
           <label className="field">Tablica
-            <input value={plate} autoFocus autoCapitalize="characters" autoComplete="off" placeholder="npr. A12-B-345"
-              onChange={(e) => { setPlate(e.target.value); resetVerdict(); }} />
-            {plate && <span className="hint">Provjerava se kao: <strong>{pl || '—'}</strong></span>}
+            <input
+              value={plate}
+              autoFocus
+              autoCapitalize="characters"
+              autoComplete="off"
+              placeholder="npr. A12-B-345"
+              onChange={(e) => { setPlate(e.target.value); resetResult(); }}
+            />
+            {plate && <span className="hint">Provjerava se u svim zonama kao: <strong>{pl || '—'}</strong></span>}
           </label>
-          <button className="btn primary" type="submit" disabled={busy || !plate.trim()}>{busy && !verdict ? 'Provjera…' : 'Provjeri'}</button>
+          <button className="btn primary" type="submit" disabled={busy || !plate.trim()}>
+            {busy && !result ? 'Provjera…' : 'Provjeri'}
+          </button>
         </div>
       </form>
 
-      {verdict && verdict.valid && (
-        <div className="verdict ok" role="status">VAŽI
-          <small>{verdict.plate} · {SOURCE[verdict.source] ?? verdict.source}{verdict.valid_until ? `, do ${dateTime(verdict.valid_until)}` : ''}</small>
+      {result && result.has_valid && (
+        <div className="verdict ok" role="status">
+          VAŽI
+          <small>
+            {result.plate}
+            {result.active_longterm
+              ? ` · Dugoročna karta${result.active_longterm.type_name ? ' (' + result.active_longterm.type_name + ')' : ''}${result.active_longterm.zone_code ? ', Zona ' + result.active_longterm.zone_code : ''}, do ${dateTime(result.active_longterm.valid_until)}`
+              : result.active_session
+                ? ` · Plaćena parking sesija${result.active_session.zone_code ? ' (Zona ' + result.active_session.zone_code + (result.active_session.zone_name ? ' - ' + result.active_session.zone_name : '') + ')' : ''}, do ${dateTime(result.active_session.end_at)}`
+                : ''}
+          </small>
         </div>
       )}
-      {verdict && !verdict.valid && (
+
+      {result && !result.has_valid && (
         <>
-          <div className="verdict no" role="status">NE VAŽI<small>{verdict.plate} · nema plaćene sesije ni važeće karte u ovoj zoni</small></div>
+          <div className="verdict no" role="status">
+            NE VAŽI
+            <small>{result.plate} · nema plaćene sesije ni važeće dugoročne karte ni u jednoj zoni</small>
+          </div>
+
+          <div className="panel">
+            <h2>Istorija (zadnjih 7 dana)</h2>
+            {result.recent_history.length === 0 ? (
+              <p className="muted">Nema plaćenih karti u zadnjih 7 dana za ovo vozilo.</p>
+            ) : (
+              <div className="tablewrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Početak</th>
+                      <th>Kraj</th>
+                      <th>Zona</th>
+                      <th className="num">Iznos</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.recent_history.map((h) => (
+                      <tr key={h.id}>
+                        <td>{dateTime(h.start_at)}</td>
+                        <td>{dateTime(h.end_at)}</td>
+                        <td>{h.zone_code ? `${h.zone_code}${h.zone_name ? ' · ' + h.zone_name : ''}` : '—'}</td>
+                        <td className="num">{money(h.total_cents, h.currency)}</td>
+                        <td>{h.status === 'active' ? 'Istekla' : h.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           <div className="panel">
             <h2>Izdaj nalog</h2>
             {types.length === 0 && <p className="muted">Nema vrsta prekršaja. Admin ih unosi u Cjeniku.</p>}
