@@ -64,7 +64,7 @@ function formatBsDate(d: Date) {
 }
 
 function printReceipt(title: string, lines: [string, string][]) {
-  const w = window.open('', '_blank', 'width=360,height=680');
+  const w = window.open('', '_blank', 'width=380,height=720');
   if (!w) return;
 
   const getVal = (keyPart: string) =>
@@ -120,9 +120,31 @@ function printReceipt(title: string, lines: [string, string][]) {
       font-size: 12px;
       line-height: 1.35;
     }
+    .actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .btn {
+      font-family: Arial, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 18px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: #0f2557;
+      border-color: #0f2557;
+      color: #fff;
+    }
     .paper {
-      width: 100%;
-      max-width: 300px;
+      width: 300px;
+      max-width: 100%;
       margin: 0 auto;
       background: #fff;
       padding: 14px 12px 18px;
@@ -145,13 +167,34 @@ function printReceipt(title: string, lines: [string, string][]) {
       font-size: 10.5px;
       font-weight: 700;
     }
+    @page {
+      margin: 6mm;
+    }
     @media print {
-      body { background: #fff; padding: 0; }
-      .paper { max-width: 100%; box-shadow: none; padding: 4px 2px; }
+      body {
+        background: #fff;
+        padding: 0;
+        margin: 0;
+      }
+      .actions {
+        display: none !important;
+      }
+      .paper {
+        width: 80mm !important;
+        max-width: 80mm !important;
+        margin: 0 auto !important;
+        padding: 4mm 3mm !important;
+        box-shadow: none !important;
+      }
     }
   </style>
 </head>
 <body>
+  <div class="actions">
+    <button class="btn primary" onclick="window.print()">Štampaj</button>
+    <button class="btn" onclick="window.close()">Zatvori</button>
+  </div>
+
   <div class="paper">
     <div class="center bold">JKP „SAOBRAĆAJ I KOMUNIKACIJE-TUZLA“</div>
     <div class="center">d.o.o. Tuzla</div>
@@ -209,11 +252,6 @@ function printReceipt(title: string, lines: [string, string][]) {
       Dokument nije fiskaliziran.
     </div>
   </div>
-  <script>
-    window.onload = function () {
-      window.print();
-    };
-  </script>
 </body>
 </html>`);
   w.document.close();
