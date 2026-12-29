@@ -50,6 +50,40 @@ export default function InvoiceA4({
       }}
     >
       <style>{`
+        /* Reset globalnih stilova aplikacije unutar A4 računa */
+        #invoice-a4-print table {
+          width: 100% !important;
+          border-collapse: collapse !important;
+          background: transparent !important;
+          box-shadow: none !important;
+          margin: 0 !important;
+        }
+        #invoice-a4-print th,
+        #invoice-a4-print td {
+          background: transparent !important;
+          color: #000 !important;
+          border-left: none !important;
+          border-right: none !important;
+          box-shadow: none !important;
+          text-transform: none !important;
+          letter-spacing: normal !important;
+          font-size: 10px !important;
+          line-height: 1.25 !important;
+        }
+        #invoice-a4-print th {
+          font-weight: 700 !important;
+          border-top: 1px solid #000 !important;
+          border-bottom: 1px solid #000 !important;
+        }
+        #invoice-a4-print .inv-items td {
+          border-top: none !important;
+          border-bottom: 1px solid #000 !important;
+        }
+        #invoice-a4-print .inv-vat td {
+          border-top: none !important;
+          border-bottom: none !important;
+        }
+
         @media print {
           body * {
             visibility: hidden !important;
@@ -105,6 +139,7 @@ export default function InvoiceA4({
           color: '#000',
           padding: '14mm 15mm',
           boxSizing: 'border-box',
+          overflow: 'hidden',
           boxShadow: '0 8px 30px rgba(0,0,0,0.35)',
           fontFamily: 'Arial, Helvetica, sans-serif',
           fontSize: '11.5px',
@@ -119,7 +154,7 @@ export default function InvoiceA4({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1.1fr 0.9fr',
+              gridTemplateColumns: '1.12fr 0.88fr',
               gap: 16,
               alignItems: 'start',
               marginBottom: 14,
@@ -129,14 +164,11 @@ export default function InvoiceA4({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <img
-                  src="/logo.png"
+                  src="/logo-light.png"
                   alt="SIK Tuzla"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.display = 'none';
-                  }}
-                  style={{ width: 64, height: 64, objectFit: 'contain' }}
+                  style={{ width: 68, height: 68, objectFit: 'contain', flexShrink: 0 }}
                 />
-                <div style={{ fontWeight: 700, fontSize: 12.5, lineHeight: 1.28, textAlign: 'center' }}>
+                <div style={{ fontWeight: 700, fontSize: 12, lineHeight: 1.28, textAlign: 'center' }}>
                   <div>JAVNO KOMUNALNO PREDUZEĆE</div>
                   <div>&quot;SAOBRAĆAJ I KOMUNIKACIJE</div>
                   <div>- TUZLA&quot; DOO TUZLA</div>
@@ -145,7 +177,7 @@ export default function InvoiceA4({
               <div
                 style={{
                   marginTop: 6,
-                  fontSize: 9.5,
+                  fontSize: 9.2,
                   textAlign: 'center',
                   fontFamily: '"Courier New", Courier, monospace',
                   lineHeight: 1.3,
@@ -161,7 +193,7 @@ export default function InvoiceA4({
             <div
               style={{
                 fontFamily: '"Courier New", Courier, monospace',
-                fontSize: 10.5,
+                fontSize: 10,
                 lineHeight: 1.32,
                 paddingTop: 4,
               }}
@@ -170,7 +202,7 @@ export default function InvoiceA4({
               <div>75000 Tuzla</div>
               <div>Bosna i Hercegovina</div>
               <div>telefon: + 387 35 360 888,</div>
-              <div style={{ paddingLeft: 56 }}>+ 387 35 246 666, +387 35 252 353,</div>
+              <div style={{ paddingLeft: 54 }}>+ 387 35 246 666, +387 35 252 353,</div>
               <div>fax: &nbsp;&nbsp;&nbsp;&nbsp;+ 387 35 246 665</div>
               <div>e-mail: &nbsp;kontakt@siktz.ba</div>
               <div>www.siktz.ba</div>
@@ -192,7 +224,7 @@ export default function InvoiceA4({
             <div
               style={{
                 fontFamily: '"Courier New", Courier, monospace',
-                fontSize: 11,
+                fontSize: 10.5,
                 lineHeight: 1.48,
               }}
             >
@@ -213,7 +245,7 @@ export default function InvoiceA4({
                 borderRadius: 6,
                 padding: '12px 14px',
                 textAlign: 'center',
-                fontSize: 11.5,
+                fontSize: 11,
                 lineHeight: 1.45,
                 minHeight: 88,
                 display: 'flex',
@@ -225,7 +257,7 @@ export default function InvoiceA4({
               {data.companyAddress && <div>{data.companyAddress}</div>}
               {data.companyCity && <div>{data.companyCity}</div>}
               {(data.companyPdv || data.companyId) && (
-                <div style={{ marginTop: 4, fontSize: 10.5 }}>
+                <div style={{ marginTop: 4, fontSize: 10 }}>
                   {data.companyPdv ? `Pdv br: ${data.companyPdv}` : ''}
                   {data.companyPdv && data.companyId ? '  ' : ''}
                   {data.companyId ? `Ident.br: ${data.companyId}` : ''}
@@ -251,68 +283,72 @@ export default function InvoiceA4({
           </div>
 
           {/* TABELA STAVKI */}
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              fontSize: 10.5,
-            }}
-          >
+          <table className="inv-items" style={{ tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: '5%' }} />
+              <col style={{ width: '35%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '9.5%' }} />
+              <col style={{ width: '9.5%' }} />
+            </colgroup>
             <thead>
-              <tr
-                style={{
-                  borderTop: '1px solid #000',
-                  borderBottom: '1px solid #000',
-                  textAlign: 'right',
-                }}
-              >
-                <th style={{ textAlign: 'left', padding: '5px 4px', width: 32 }}>R.br.</th>
+              <tr>
+                <th style={{ textAlign: 'left', padding: '5px 2px' }}>R.br.</th>
                 <th style={{ textAlign: 'left', padding: '5px 4px' }}>Šifra i naziv dobra ili usluge</th>
-                <th style={{ textAlign: 'center', padding: '5px 4px', width: 36 }}>J.mj.</th>
-                <th style={{ padding: '5px 4px', width: 42 }}>Kol.</th>
-                <th style={{ padding: '5px 4px', width: 62 }}>Cij.bez<br />PDV-a</th>
-                <th style={{ padding: '5px 4px', width: 62 }}>Vrij.bez<br />PDV-a</th>
-                <th style={{ padding: '5px 4px', width: 58 }}>PDV<br />Iznos</th>
-                <th style={{ padding: '5px 4px', width: 62 }}>Cij.sa<br />PDV-om</th>
-                <th style={{ padding: '5px 4px', width: 64 }}>Vrij.sa<br />PDV-om</th>
+                <th style={{ textAlign: 'center', padding: '5px 2px' }}>J.mj.</th>
+                <th style={{ textAlign: 'right', padding: '5px 2px' }}>Kol.</th>
+                <th style={{ textAlign: 'right', padding: '5px 2px' }}>Cij.bez<br />PDV-a</th>
+                <th style={{ textAlign: 'right', padding: '5px 2px' }}>Vrij.bez<br />PDV-a</th>
+                <th style={{ textAlign: 'right', padding: '5px 2px' }}>PDV<br />Iznos</th>
+                <th style={{ textAlign: 'right', padding: '5px 2px' }}>Cij.sa<br />PDV-om</th>
+                <th style={{ textAlign: 'right', padding: '5px 2px' }}>Vrij.sa<br />PDV-om</th>
               </tr>
             </thead>
             <tbody>
-              <tr style={{ borderBottom: '1px solid #000', verticalAlign: 'top' }}>
-                <td style={{ padding: '8px 4px' }}>1.</td>
-                <td style={{ padding: '8px 4px' }}>
+              <tr style={{ verticalAlign: 'top' }}>
+                <td style={{ padding: '8px 2px' }}>1.</td>
+                <td style={{ padding: '8px 4px', wordBreak: 'break-word' }}>
                   <div>{data.itemName}</div>
                   {data.periodAndPlate && (
                     <div style={{ marginTop: 4, fontStyle: 'italic' }}>{data.periodAndPlate}</div>
                   )}
                 </td>
-                <td style={{ textAlign: 'center', padding: '8px 4px' }}>kom</td>
-                <td style={{ textAlign: 'right', padding: '8px 4px' }}>1,00</td>
-                <td style={{ textAlign: 'right', padding: '8px 4px' }}>{fmt(net)}</td>
-                <td style={{ textAlign: 'right', padding: '8px 4px' }}>{fmt(net)}</td>
-                <td style={{ textAlign: 'right', padding: '8px 4px' }}>{fmt(vat)}</td>
-                <td style={{ textAlign: 'right', padding: '8px 4px' }}>{fmt(total)}</td>
-                <td style={{ textAlign: 'right', padding: '8px 4px' }}>{fmt(total)}</td>
+                <td style={{ textAlign: 'center', padding: '8px 2px' }}>kom</td>
+                <td style={{ textAlign: 'right', padding: '8px 2px' }}>1,00</td>
+                <td style={{ textAlign: 'right', padding: '8px 2px' }}>{fmt(net)}</td>
+                <td style={{ textAlign: 'right', padding: '8px 2px' }}>{fmt(net)}</td>
+                <td style={{ textAlign: 'right', padding: '8px 2px' }}>{fmt(vat)}</td>
+                <td style={{ textAlign: 'right', padding: '8px 2px' }}>{fmt(total)}</td>
+                <td style={{ textAlign: 'right', padding: '8px 2px' }}>{fmt(total)}</td>
               </tr>
             </tbody>
           </table>
 
-          {/* UKUPNO KM */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              fontSize: 10.5,
-              fontWeight: 700,
-              marginTop: 6,
-              marginBottom: 14,
-            }}
-          >
-            <div style={{ width: 95, textAlign: 'right' }}>Ukupno KM:</div>
-            <div style={{ width: 62, textAlign: 'right' }}>{fmt(net)}</div>
-            <div style={{ width: 58, textAlign: 'right' }}>{fmt(vat)}</div>
-            <div style={{ width: 126, textAlign: 'right' }}>{fmt(total)}</div>
-          </div>
+          {/* UKUPNO KM (poravnato po istim kolonama kao tabela) */}
+          <table className="inv-vat" style={{ tableLayout: 'fixed', marginTop: 4, marginBottom: 14 }}>
+            <colgroup>
+              <col style={{ width: '54%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '9.5%' }} />
+              <col style={{ width: '9.5%' }} />
+            </colgroup>
+            <tbody>
+              <tr>
+                <td style={{ textAlign: 'right', padding: '4px 6px', fontWeight: 700 }}>Ukupno KM:</td>
+                <td />
+                <td style={{ textAlign: 'right', padding: '4px 2px', fontWeight: 700 }}>{fmt(net)}</td>
+                <td style={{ textAlign: 'right', padding: '4px 2px', fontWeight: 700 }}>{fmt(vat)}</td>
+                <td />
+                <td style={{ textAlign: 'right', padding: '4px 2px', fontWeight: 700 }}>{fmt(total)}</td>
+              </tr>
+            </tbody>
+          </table>
 
           {/* NAČIN PLAĆANJA + PDV REKAPITULACIJA */}
           <div
@@ -321,35 +357,32 @@ export default function InvoiceA4({
               justifyContent: 'space-between',
               alignItems: 'flex-start',
               marginBottom: 20,
+              gap: 16,
             }}
           >
-            <div style={{ fontSize: 11.5 }}>
+            <div style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>
               Način plaćanja: <strong>{data.paymentMethod}</strong>
             </div>
-            <table
-              style={{
-                borderCollapse: 'collapse',
-                fontSize: 10.5,
-                minWidth: 320,
-              }}
-            >
-              <thead>
-                <tr style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000' }}>
-                  <th style={{ textAlign: 'left', padding: '3px 6px' }}>PDV</th>
-                  <th style={{ textAlign: 'right', padding: '3px 6px' }}>Ukupno bez PDV-a</th>
-                  <th style={{ textAlign: 'right', padding: '3px 6px' }}>Iznos PDV-a</th>
-                  <th style={{ textAlign: 'right', padding: '3px 6px' }}>Ukupno sa PDV-om</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td style={{ padding: '4px 6px' }}>17,0%</td>
-                  <td style={{ textAlign: 'right', padding: '4px 6px' }}>{fmt(net)}</td>
-                  <td style={{ textAlign: 'right', padding: '4px 6px' }}>{fmt(vat)}</td>
-                  <td style={{ textAlign: 'right', padding: '4px 6px' }}>{fmt(total)}</td>
-                </tr>
-              </tbody>
-            </table>
+            <div style={{ width: 320 }}>
+              <table className="inv-vat">
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left', padding: '3px 4px' }}>PDV</th>
+                    <th style={{ textAlign: 'right', padding: '3px 4px' }}>Ukupno bez PDV-a</th>
+                    <th style={{ textAlign: 'right', padding: '3px 4px' }}>Iznos PDV-a</th>
+                    <th style={{ textAlign: 'right', padding: '3px 4px' }}>Ukupno sa PDV-om</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style={{ padding: '4px 4px' }}>17,0%</td>
+                    <td style={{ textAlign: 'right', padding: '4px 4px' }}>{fmt(net)}</td>
+                    <td style={{ textAlign: 'right', padding: '4px 4px' }}>{fmt(vat)}</td>
+                    <td style={{ textAlign: 'right', padding: '4px 4px' }}>{fmt(total)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* NAPOMENE */}
