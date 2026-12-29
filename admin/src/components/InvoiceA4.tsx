@@ -260,10 +260,17 @@ export default function InvoiceA4({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <img
-                  src="/logo-light.png"
-                  alt="SIK Tuzla"
-                  style={{ width: 68, height: 68, objectFit: 'contain', flexShrink: 0 }}
-                />
+  src="/logo-light.png"
+  alt="SIK Tuzla"
+  style={{
+    height: 46,
+    width: 'auto',
+    maxWidth: 110,
+    objectFit: 'contain',
+    flexShrink: 0,
+    display: 'block',
+  }}
+/>
                 <div style={{ fontWeight: 700, fontSize: 12, lineHeight: 1.28, textAlign: 'center' }}>
                   <div>JAVNO KOMUNALNO PREDUZEĆE</div>
                   <div>&quot;SAOBRAĆAJ I KOMUNIKACIJE</div>
