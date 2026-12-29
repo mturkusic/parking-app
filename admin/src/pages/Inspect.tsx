@@ -8,6 +8,19 @@ import ViolationSheet from './ViolationSheet';
 type Zone = { id: string; code: string; name: string };
 type VType = { id: string; name: string; amount_cents: number; currency: string };
 
+type ActiveViolation = {
+  id: string;
+  number: string;
+  plate: string;
+  type_name: string | null;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  issued_at: string;
+  zone_code: string | null;
+  zone_name: string | null;
+};
+
 type ActiveSession = {
   id: string;
   plate: string;
@@ -45,6 +58,7 @@ type HistoryItem = {
 type CheckResult = {
   plate: string;
   has_valid: boolean;
+  active_violation: ActiveViolation | null;
   active_session: ActiveSession | null;
   active_longterm: ActiveLongterm | null;
   recent_history: HistoryItem[];
@@ -141,6 +155,7 @@ export default function Inspect() {
     }
     const r = data as {
       has_valid: boolean;
+      active_violation: ActiveViolation | null;
       active_session: ActiveSession | null;
       active_longterm: ActiveLongterm | null;
       recent_history: HistoryItem[];
@@ -148,6 +163,7 @@ export default function Inspect() {
     setResult({
       plate: pl,
       has_valid: !!r?.has_valid,
+      active_violation: r?.active_violation ?? null,
       active_session: r?.active_session ?? null,
       active_longterm: r?.active_longterm ?? null,
       recent_history: Array.isArray(r?.recent_history) ? r.recent_history : [],
@@ -155,7 +171,7 @@ export default function Inspect() {
   }
 
   async function issue() {
-    if (!result || result.has_valid || !type) return;
+    if (!result || result.has_valid || result.active_violation || !type) return;
     if (!zoneId) { setError('Izaberi zonu za izdavanje naloga.'); return; }
     setError(null);
     if (!window.confirm(`Izdati nalog za ${result.plate}: ${type.name}, ${money(type.amount_cents, type.currency)}?`)) return;
@@ -227,10 +243,20 @@ export default function Inspect() {
 
       {result && !result.has_valid && (
         <>
-          <div className="verdict no" role="status">
-            NE VAŽI
-            <small>{result.plate} · nema plaćene sesije ni važeće dugoročne karte ni u jednoj zoni</small>
-          </div>
+          {result.active_violation ? (
+            <div className="verdict no" role="status">
+              VEĆ U PREKRŠAJU (DOPLATNA KARTA DO 23:59)
+              <small>
+                {result.plate} · Nalog {result.active_violation.number} izdat u {dateTime(result.active_violation.issued_at)}
+                {result.active_violation.zone_code ? ` · Zona ${result.active_violation.zone_code}` : ''} · Novi nalog se danas ne može izdati.
+              </small>
+            </div>
+          ) : (
+            <div className="verdict no" role="status">
+              NE VAŽI
+              <small>{result.plate} · nema plaćene sesije ni važeće dugoročne karte ni u jednoj zoni</small>
+            </div>
+          )}
 
           <div className="panel">
             <h2>Istorija (zadnjih 7 dana)</h2>
@@ -264,23 +290,25 @@ export default function Inspect() {
             )}
           </div>
 
-          <div className="panel">
-            <h2>Izdaj nalog</h2>
-            {types.length === 0 && <p className="muted">Nema vrsta prekršaja. Admin ih unosi u Cjeniku.</p>}
-            <div className="formgrid">
-              <label className="field">Prekršaj
-                <select value={typeId} onChange={(e) => { setTypeId(e.target.value); key.current = newKey(); }}>
-                  {types.map((t) => <option key={t.id} value={t.id}>{t.name} · {money(t.amount_cents, t.currency)}</option>)}
-                </select>
-              </label>
-              <label className="field">Napomena (nije obavezno)
-                <input value={note} maxLength={300} onChange={(e) => { setNote(e.target.value); key.current = newKey(); }} />
-              </label>
-              <button className="btn primary" type="button" onClick={issue} disabled={busy || !type}>
-                {busy ? 'Izdavanje…' : `Izdaj nalog${type ? ' · ' + money(type.amount_cents, type.currency) : ''}`}
-              </button>
+          {!result.active_violation && (
+            <div className="panel">
+              <h2>Izdaj nalog</h2>
+              {types.length === 0 && <p className="muted">Nema vrsta prekršaja. Admin ih unosi u Cjeniku.</p>}
+              <div className="formgrid">
+                <label className="field">Prekršaj
+                  <select value={typeId} onChange={(e) => { setTypeId(e.target.value); key.current = newKey(); }}>
+                    {types.map((t) => <option key={t.id} value={t.id}>{t.name} · {money(t.amount_cents, t.currency)}</option>)}
+                  </select>
+                </label>
+                <label className="field">Napomena (nije obavezno)
+                  <input value={note} maxLength={300} onChange={(e) => { setNote(e.target.value); key.current = newKey(); }} />
+                </label>
+                <button className="btn primary" type="button" onClick={issue} disabled={busy || !type}>
+                  {busy ? 'Izdavanje…' : `Izdaj nalog${type ? ' · ' + money(type.amount_cents, type.currency) : ''}`}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
 
