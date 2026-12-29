@@ -24,7 +24,7 @@ const { chromium } = require('playwright');
   });
   await page.goto('http://localhost:4173/');
   await page.waitForSelector('text=Prijavi se');
-  await page.fill('input[type=email]', 'admin@x.ba'); await page.fill('input[type=password]', 'bad');
+  await page.fill('input[autocomplete=username]', 'admin@x.ba'); await page.fill('input[type=password]', 'bad');
   await page.click('button[type=submit]'); await page.waitForSelector('text=Pogrešan e-mail ili lozinka');
   console.log('bad login message OK');
   await page.fill('input[type=password]', 'good-pass'); await page.click('button[type=submit]');

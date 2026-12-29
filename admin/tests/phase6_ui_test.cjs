@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
       return json([]);
     });
     await page.goto('http://localhost:4173/');
-    await page.fill('input[type=email]', 'admin@x.ba'); await page.fill('input[type=password]', 'lozinka123'); await page.click('button[type=submit]');
+    await page.fill('input[autocomplete=username]', 'admin@x.ba'); await page.fill('input[type=password]', 'lozinka123'); await page.click('button[type=submit]');
     await page.waitForSelector('.nav'); await page.click('.nav button:has-text("Cjenovnik")'); await page.waitForSelector('tbody tr');
     return { page, errs };
   }

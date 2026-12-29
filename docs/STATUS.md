@@ -1,6 +1,6 @@
 # STATUS: gdje je projekat stao
 
-**Ažurirano:** 28.12.2026. (006/007 u bazi i repozitoriju, OSM mapa i GPS u aplikaciji, plan javnog portala) **Ovo je prvi fajl koji čita svako ko nastavlja rad (čovjek ili AI).**
+**Ažurirano:** 29.12.2026. (logo i plava paleta u aplikaciji i panelu, ikona i splash, plan javnog portala) **Ovo je prvi fajl koji čita svako ko nastavlja rad (čovjek ili AI).**
 Pravilo: ko god završi dio posla, ažurira ovaj fajl u istom koraku (vidi odjeljak "Kako nastaviti").
 
 ## Šta je projekat
@@ -38,7 +38,8 @@ Vlasnik projekta: Midhat Turkušić (IT inženjer, Tuzla). Piše bosanski (ijeka
 | Mapa u aplikaciji | **OpenStreetMap preko Leaflet-a u WebView-u** (Gemini, 27.12.), `react-native-maps` se više ne koristi. Zone, oznake, "Moja lokacija", automatsko praćenje lokacije na 15 m | tsc prolazi; **radi li u samostalnom APK-u i uz stvarne pločice nije potvrđeno** |
 | Vozila: unos tablica | BiH i strane tablice (Gemini, 27.12.). Aplikacija formatira BiH tablicu u `A12-B-345` i mijenja O/0 po položaju; baza sprema samo slova i brojeve (`A12B345`) | tsc; pravilo O/0 postoji samo u aplikaciji, ne u bazi ni u panelu (vidi nalaz 7) |
 | Javni portal za građane (siktz.ba: satne i mjesečne karte, provjera i plaćanje doplatnih karata) | **Nije napravljeno.** Plan i analiza u `docs/PORTAL_SIKTZ.md` | čeka odluke vlasnika |
-| Ime i logo (`replica-brand`) | Nije urađeno. Privremeni naziv "parking-app" / "Parking panel". Dizajn je u tri dijela (aplikacija, panel, buduci portal) s istim tokenima boja, ali bez zajedničkog fajla i bez logoa | |
+| Logo i paleta | **Urađeno 28-29.12.:** logo JKP-a u aplikaciji (prijava, zaglavlja), u panelu (prijava, bočni meni, ikona u kartici), ikona aplikacije i splash iz znaka; tamnoplava `#0b2a5b` paleta ista u aplikaciji, panelu i `docs/reference/tokens.json`. Vidi `brand/README.md` | tsc, build, `expo prebuild` (ikone, boja splasha), snimci panela; **nije provjereno na telefonu** (ikona i splash tek u novom APK-u) |
+| Ime aplikacije | Još privremeno: "Parking App" / "Parking Tuzla" / "Parking panel". Pravo ime (replica-brand) nije izabrano | čeka vlasnika |
 
 ## Nije provjereno (ne pretpostavljaj da radi)
 
@@ -74,6 +75,9 @@ Dio baze je mijenjan izvan migracija (Gemini, direktno u Supabaseu), pa repozito
 7. **Mapa u aplikaciji (Geminijeva izvedba, 27.12.):** `mobile/src/app/(tabs)/index.tsx` učitava Leaflet s `unpkg.com` (CDN), pa mapa ne radi ako je unpkg nedostupan ili nema interneta, a pločice se traže s `tile.openstreetmap.org` bez HTTP Referera (WebView nema `baseUrl`), što OSM politika traži i što može dati 403. Javni OSM serveri nisu za pravi promet. Plan: ugraditi Leaflet u aplikaciju, dodati `baseUrl`, adresu pločica staviti u `EXPO_PUBLIC_MAP_TILE_URL`. Paket `react-native-maps` je ostao u `package.json`, a ne koristi se (ukloniti).
 8. **Pravilo O/0 u tablicama** živi samo u `mobile/src/lib/format.ts`. Panel (`admin/src/lib/format.ts`) i baza (`normalize_plate`) ga ne primjenjuju, pa kontrolor koji upiše `012K345` ne nađe vozilo upisano kao `O12K345`. Treba jedno pravilo u bazi.
 9. **Doplatna dnevna karta (DDPK) i prekršajni nalog su na siktz.ba dva različita akta:** doplatna karta se plaća u roku, a tek nakon roka kreće prekršajni postupak. Naš model ima samo `violations` ("nalozi"). Prije javnog portala treba odlučiti da li je `violations` DDPK ili prekršajni nalog (vidi `PORTAL_SIKTZ.md`).
+
+10. **Testovi panela u pregledniku (`admin/tests/*.cjs`) su zastarjeli u odnosu na Geminijeve izmjene** (novi nazivi tabova, polje boje u zoni, prijava e-mailom ili korisničkim imenom). Stanje 29.12.: phase3 15/17, phase5 21/23, phase6 8/9, phase2 ne prolazi (isto na neizmijenjenom repozitoriju). Selektor prijave je popravljen, ostalo treba uskladiti s novim tabovima.
+11. **Splash ekran:** stari ključ `splash` u `app.json` nije imao učinka (Android je dobijao bijelu pozadinu). Zamijenjen pluginom `expo-splash-screen` (`58.0.16`, tamnoplava pozadina, znak).
 
 ## SLJEDEĆI KORAK (ovdje nastavi)
 

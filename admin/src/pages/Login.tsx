@@ -35,6 +35,13 @@ export default function Login() {
 
   return (
     <div className="login">
+      <img
+        className="login-logo"
+        src="/logo.png"
+        alt="JKP Saobraćaj i komunikacije-Tuzla"
+        width={260}
+        height={90}
+      />
       <h1>Parking panel</h1>
       <p className="muted">Prijava za osoblje.</p>
       <form onSubmit={submit}>

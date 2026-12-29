@@ -62,7 +62,7 @@ const OUT = process.env.OUT || '.';
       return json({}, 404);
     });
     await page.goto('http://localhost:4173/');
-    await page.fill('input[type=email]', role + '@x.ba'); await page.fill('input[type=password]', 'x');
+    await page.fill('input[autocomplete=username]', role + '@x.ba'); await page.fill('input[type=password]', 'x');
     await page.click('button[type=submit]');
     await page.waitForSelector('.nav');
     return { page, st, errors, ctx };

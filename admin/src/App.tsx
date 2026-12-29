@@ -115,8 +115,14 @@ export default function App() {
       <div className="layout">
         <aside className="sidebar" aria-label="Bočni izbornik">
           <div className="sidebar-brand">
-            <span className="brand">Upravljačka ploča</span>
-            <small className="brand-sub">JKP Saobraćaj i komunikacije</small>
+            <img
+              className="brand-logo"
+              src="/logo-light.png"
+              alt="JKP Saobraćaj i komunikacije-Tuzla"
+              width={220}
+              height={76}
+            />
+            <span className="brand-sub">Upravljačka ploča</span>
           </div>
           {allowed && (
             <nav className="nav" aria-label="Glavna navigacija">
