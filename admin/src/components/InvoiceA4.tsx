@@ -126,6 +126,12 @@ export default function InvoiceA4({
           float: none !important;
         }
 
+        /* Forsiraj lijevo poravnanje za R.br. i Naziv stavke */
+        #invoice-a4-print .inv-items td:nth-child(1),
+        #invoice-a4-print .inv-items td:nth-child(2) {
+          text-align: left !important;
+        }
+
         /* Potpuno ugasi mobilne pseudo-labele ako ih globalni CSS dodaje */
         #invoice-a4-print td::before,
         #invoice-a4-print th::before,
@@ -270,7 +276,7 @@ export default function InvoiceA4({
             <div style={{ textAlign: 'center' }}>
               <img
                 className="inv-logo"
-                src="/logo-light.png"
+                src="/logo-full.svg"
                 alt='JKP "Saobraćaj i komunikacije - Tuzla" d.o.o. Tuzla'
               />
               <div
@@ -409,8 +415,8 @@ export default function InvoiceA4({
             </thead>
             <tbody>
               <tr style={{ verticalAlign: 'top' }}>
-                <td style={{ padding: '8px 2px' }}>1.</td>
-                <td style={{ padding: '8px 4px', wordBreak: 'break-word' }}>
+                <td style={{ textAlign: 'left', padding: '8px 2px' }}>1.</td>
+                <td style={{ textAlign: 'left', padding: '8px 4px', wordBreak: 'break-word' }}>
                   <div>{data.itemName}</div>
                   {data.periodAndPlate && (
                     <div style={{ marginTop: 4, fontStyle: 'italic' }}>{data.periodAndPlate}</div>
