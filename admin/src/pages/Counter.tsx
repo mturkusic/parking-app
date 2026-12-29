@@ -507,11 +507,11 @@ function SellForm({
     touch();
   }
 
-  async function searchExisting() {
+  async function searchExisting(rawQuery?: string) {
     onError(null);
-    const q = lookupQuery.trim();
+    const q = (rawQuery ?? lookupQuery).trim();
     if (!q) {
-      onError('Upiši tablicu ili ime/prezime za pretragu postojeće karte.');
+      setLookupResults(null);
       return;
     }
     setLookupBusy(true);
@@ -529,8 +529,29 @@ function SellForm({
       onError(`Pretraga nije uspjela: ${error.message}`);
       return;
     }
-    setLookupResults((data as unknown as ExistingPermit[]) ?? []);
+    const rows = (data as unknown as ExistingPermit[]) ?? [];
+    // Ako postoji tačno jedan rezultat, odmah ga učitaj i popuni sva polja
+    if (rows.length === 1) {
+      applyRenewal(rows[0]);
+      setLookupResults(null);
+    } else {
+      setLookupResults(rows);
+    }
   }
+
+  // Automatska pretraga dok kucaš (nakon 3+ znaka, kratka pauza od 400ms)
+  useEffect(() => {
+    const q = lookupQuery.trim();
+    if (q.length < 3) {
+      setLookupResults(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      searchExisting(q);
+    }, 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookupQuery]);
 
   function applyRenewal(p: ExistingPermit) {
     setLoadedPermit(p);
@@ -726,7 +747,7 @@ function SellForm({
             placeholder="npr. A88-T-874 ili prezime / firma…"
             style={{ flex: 1, padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
           />
-          <button className="btn small" type="button" onClick={searchExisting} disabled={lookupBusy}>
+          <button className="btn small" type="button" onClick={() => searchExisting()} disabled={lookupBusy}>
             {lookupBusy ? 'Tražim…' : 'Traži'}
           </button>
         </div>
