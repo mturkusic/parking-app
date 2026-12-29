@@ -851,20 +851,28 @@ function SellForm({
             Karta: <strong>{loadedPermit.permit_type?.name ?? '—'}</strong> · Tip:{' '}
             <strong>{loadedPermit.is_legal_entity ? 'Pravno lice' : 'Fizičko lice'}</strong>
           </div>
-          <div>
-            Kupac / Firma:{' '}
-            <strong>
-              {loadedPermit.is_legal_entity
-                ? loadedPermit.company_name || loadedPermit.holder_label || '—'
-                : loadedPermit.customer_name || loadedPermit.holder_label || 'Bez imena'}
-            </strong>
-            {loadedPermit.is_legal_entity && loadedPermit.company_address
-              ? ` · ${loadedPermit.company_address}`
-              : ''}
-            {loadedPermit.is_legal_entity && loadedPermit.company_city
-              ? `, ${loadedPermit.company_city}`
-              : ''}
-          </div>
+
+          {loadedPermit.is_legal_entity ? (
+            <>
+              <div>
+                Firma: <strong>{loadedPermit.company_name || loadedPermit.holder_label || '—'}</strong>
+                {loadedPermit.company_address ? ` · ${loadedPermit.company_address}` : ''}
+                {loadedPermit.company_city ? `, ${loadedPermit.company_city}` : ''}
+              </div>
+              {loadedPermit.customer_name &&
+                loadedPermit.customer_name.trim() !==
+                  (loadedPermit.company_name || '').trim() && (
+                  <div>
+                    Kupac (ime i prezime): <strong>{loadedPermit.customer_name}</strong>
+                  </div>
+                )}
+            </>
+          ) : (
+            <div>
+              Kupac: <strong>{loadedPermit.customer_name || loadedPermit.holder_label || 'Bez imena'}</strong>
+            </div>
+          )}
+
           {loadedPermit.is_legal_entity && (loadedPermit.company_id_broj || loadedPermit.company_pdv_broj) && (
             <div>
               ID: <strong>{loadedPermit.company_id_broj || '—'}</strong> · PDV:{' '}
