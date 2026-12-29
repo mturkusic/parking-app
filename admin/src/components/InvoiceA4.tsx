@@ -102,7 +102,7 @@ export default function InvoiceA4({ data, onClose }: { data: InvoiceData; onClos
           <span className="inv-page-no">Str. 1 od 1</span>
         </div>
 
-        {/* Stavke (CSS Grid umjesto <table> da globalni CSS ne kvari širine) */}
+        {/* Stavke */}
         <div className="inv-items-head inv-items-cols">
           <div className="l">R.br.</div>
           <div className="l">Šifra i naziv dobra ili usluge</div>
@@ -212,7 +212,7 @@ export default function InvoiceA4({ data, onClose }: { data: InvoiceData; onClos
         }
         .invoice-a4 {
           width: 210mm;
-          min-height: 297mm;
+          height: 297mm;
           background: #fff;
           color: #000;
           padding: 14mm 15mm;
@@ -237,14 +237,16 @@ export default function InvoiceA4({ data, onClose }: { data: InvoiceData; onClos
         }
         .inv-header-left {
           display: flex;
-          gap: 10px;
+          gap: 12px;
           align-items: center;
           width: 58%;
         }
         .inv-logo {
-          width: 58px;
-          height: auto;
+          width: 78px;
+          height: 78px;
+          object-fit: contain;
           flex-shrink: 0;
+          filter: grayscale(100%) contrast(160%) brightness(85%);
         }
         .inv-company-title {
           font-weight: 700;
@@ -349,11 +351,12 @@ export default function InvoiceA4({ data, onClose }: { data: InvoiceData; onClos
           margin-top: 12px;
         }
         .inv-vat-box {
-          width: 310px;
+          width: 360px;
         }
         .inv-vat-cols {
           display: grid;
-          grid-template-columns: 18% 28% 24% 30%;
+          grid-template-columns: 14% 30% 24% 32%;
+          column-gap: 6px;
         }
         .inv-vat-head {
           border-top: 1px solid #000;
@@ -361,6 +364,7 @@ export default function InvoiceA4({ data, onClose }: { data: InvoiceData; onClos
           padding: 3px 0;
           font-size: 10px;
           font-weight: 700;
+          white-space: nowrap;
         }
         .inv-vat-row {
           padding: 4px 0;
@@ -395,12 +399,46 @@ export default function InvoiceA4({ data, onClose }: { data: InvoiceData; onClos
           line-height: 1.45;
         }
 
+        @page {
+          size: A4 portrait;
+          margin: 0;
+        }
         @media print {
-          body * { visibility: hidden; }
-          .invoice-overlay, .invoice-overlay * { visibility: visible; }
-          .invoice-overlay { position: static; background: none; padding: 0; }
-          .no-print { display: none !important; }
-          .invoice-a4 { width: 100%; min-height: auto; padding: 10mm; box-shadow: none; }
+          html, body {
+            width: 210mm !important;
+            height: 297mm !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden !important;
+            background: #fff !important;
+          }
+          body * {
+            visibility: hidden !important;
+          }
+          .invoice-overlay,
+          .invoice-overlay * {
+            visibility: visible !important;
+          }
+          .invoice-overlay {
+            position: fixed !important;
+            inset: 0 !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: #fff !important;
+            overflow: hidden !important;
+            display: block !important;
+          }
+          .no-print {
+            display: none !important;
+          }
+          .invoice-a4 {
+            width: 210mm !important;
+            height: 297mm !important;
+            padding: 12mm 14mm !important;
+            box-shadow: none !important;
+            page-break-after: avoid !important;
+            break-after: avoid !important;
+          }
         }
       `}</style>
     </div>
