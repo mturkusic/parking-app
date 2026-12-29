@@ -1,0 +1,28 @@
+name: Automatski Backup Supabase Baze
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # Svaku noć u 02:00 UTC (03:00 po našem vremenu)
+  workflow_dispatch:    # Omogućava ručno pokretanje na dugme
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Instaliraj PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Napravi SQL dump
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          mkdir -p backups
+          pg_dump "$DB_URL" --no-owner --no-privileges -f "backups/supabase_$(date +%Y-%m-%d).sql"
+          gzip "backups/supabase_$(date +%Y-%m-%d).sql"
+
+      - name: Sačuvaj backup (90 dana)
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-backup-${{ github.run_id }}
+          path: backups/*.sql.gz
+          retention-days: 90
