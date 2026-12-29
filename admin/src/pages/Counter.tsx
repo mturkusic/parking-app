@@ -12,8 +12,7 @@ type ExistingPermit = {
   plate: string;
   permit_type_id: string | null;
   customer_name?: string | null;
-  holder?: string | null;
-  holder_name?: string | null;
+  holder_label?: string | null;
   is_legal_entity?: boolean | null;
   company_name?: string | null;
   company_address?: string | null;
@@ -23,6 +22,8 @@ type ExistingPermit = {
   invoice_number?: string | null;
   fiscal_receipt_number?: string | null;
   payment_method?: string | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
   permit_type?: { name: string } | null;
   [key: string]: unknown;
 };
@@ -41,6 +42,7 @@ type Sale = {
     permit_type: { name: string } | null;
     is_legal_entity?: boolean | null;
     customer_name?: string | null;
+    holder_label?: string | null;
     company_name?: string | null;
     company_address?: string | null;
     company_city?: string | null;
@@ -267,7 +269,7 @@ export default function Counter({ userId }: { userId: string }) {
         supabase
           .from('payments')
           .select(
-            'id, created_at, amount_cents, currency, method, receipt_number, status, kind, violation_id, permit_id, permit:permits(plate, is_legal_entity, customer_name, company_name, company_address, company_city, company_id_broj, company_pdv_broj, invoice_number, fiscal_receipt_number, payment_method, permit_type:permit_types(name))',
+            'id, created_at, amount_cents, currency, method, receipt_number, status, kind, violation_id, permit_id, permit:permits(plate, is_legal_entity, customer_name, holder_label, company_name, company_address, company_city, company_id_broj, company_pdv_broj, invoice_number, fiscal_receipt_number, payment_method, permit_type:permit_types(name))',
           )
           .eq('shift_id', s.id)
           .order('created_at', { ascending: false }),
@@ -520,7 +522,7 @@ function SellForm({
       .from('permits')
       .select('*, permit_type:permit_types(name)')
       .or(
-        `plate.ilike.%${cleanPlate}%,customer_name.ilike.%${q}%,company_name.ilike.%${q}%`,
+        `plate.ilike.%${cleanPlate}%,customer_name.ilike.%${q}%,holder_label.ilike.%${q}%,company_name.ilike.%${q}%`,
       )
       .order('created_at', { ascending: false })
       .limit(8);
@@ -559,8 +561,7 @@ function SellForm({
     if (p.permit_type_id) setTypeId(p.permit_type_id);
     const existingName =
       p.customer_name ||
-      (typeof p.holder === 'string' ? p.holder : '') ||
-      (typeof p.holder_name === 'string' ? p.holder_name : '') ||
+      (typeof p.holder_label === 'string' ? p.holder_label : '') ||
       '';
     setHolder(existingName);
     if (p.is_legal_entity) {
@@ -597,13 +598,14 @@ function SellForm({
     }
 
     setSavingEdit(true);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('permits')
       .update({
         plate: pl,
         permit_type_id: typeId || loadedPermit.permit_type_id,
         is_legal_entity: isLegal,
         customer_name: holder.trim() || null,
+        holder_label: (isLegal ? companyName.trim() : holder.trim()) || null,
         company_name: isLegal ? companyName.trim() : null,
         company_address: isLegal ? companyAddress.trim() || null : null,
         company_city: isLegal ? companyCity.trim() || null : null,
@@ -611,11 +613,16 @@ function SellForm({
         company_pdv_broj: isLegal ? companyPdvBroj.trim() || null : null,
         payment_method: isLegal ? invoicePaymentMethod : METHOD_LABEL[method] ?? method,
       })
-      .eq('id', loadedPermit.id);
+      .eq('id', loadedPermit.id)
+      .select('id');
     setSavingEdit(false);
 
     if (error) {
       onError(`Izmjena nije sačuvana: ${error.message}`);
+      return;
+    }
+    if (!data || data.length === 0) {
+      onError('Izmjena nije upisana (nemaš UPDATE dozvolu / RLS politiku na tabeli permits).');
       return;
     }
 
@@ -626,6 +633,7 @@ function SellForm({
       permit_type: type ? { name: type.name } : loadedPermit.permit_type,
       is_legal_entity: isLegal,
       customer_name: holder.trim() || null,
+      holder_label: (isLegal ? companyName.trim() : holder.trim()) || null,
       company_name: isLegal ? companyName.trim() : null,
       company_address: isLegal ? companyAddress.trim() || null : null,
       company_city: isLegal ? companyCity.trim() || null : null,
@@ -670,11 +678,12 @@ function SellForm({
     const rn = (pay.data as { receipt_number: string | null } | null)?.receipt_number ?? null;
     const invoiceNum = rn || `1058-${Date.now().toString().slice(-4)}`;
 
-    await supabase
+    const { data: updatedRows, error: updateErr } = await supabase
       .from('permits')
       .update({
         is_legal_entity: isLegal,
         customer_name: holder.trim() || null,
+        holder_label: (isLegal ? companyName.trim() : holder.trim()) || null,
         company_name: isLegal ? companyName.trim() : null,
         company_address: isLegal ? companyAddress.trim() || null : null,
         company_city: isLegal ? companyCity.trim() || null : null,
@@ -684,8 +693,19 @@ function SellForm({
         fiscal_receipt_number: fiscalNo.trim() || rn || null,
         payment_method: isLegal ? invoicePaymentMethod : METHOD_LABEL[method] ?? method,
       })
-      .eq('id', permitId);
+      .eq('id', permitId)
+      .select('id');
 
+    if (updateErr) {
+      setBusy(false);
+      onError(`Karta je kreirana, ali podaci firme nisu upisani: ${updateErr.message}`);
+      return;
+    }
+    if (!updatedRows || updatedRows.length === 0) {
+      setBusy(false);
+      onError('Karta je kreirana, ali podaci firme nisu upisani (nedostaje UPDATE RLS politika na tabeli permits).');
+      return;
+    }
     setBusy(false);
 
     onSold(
@@ -763,8 +783,7 @@ function SellForm({
                 p.is_legal_entity
                   ? p.company_name
                   : p.customer_name ||
-                    (typeof p.holder === 'string' ? p.holder : '') ||
-                    (typeof p.holder_name === 'string' ? p.holder_name : '') ||
+                    (typeof p.holder_label === 'string' ? p.holder_label : '') ||
                     'Bez imena';
               return (
                 <div
@@ -823,8 +842,7 @@ function SellForm({
               {loadedPermit.is_legal_entity
                 ? loadedPermit.company_name || '—'
                 : loadedPermit.customer_name ||
-                  (typeof loadedPermit.holder === 'string' ? loadedPermit.holder : '') ||
-                  (typeof loadedPermit.holder_name === 'string' ? loadedPermit.holder_name : '') ||
+                  (typeof loadedPermit.holder_label === 'string' ? loadedPermit.holder_label : '') ||
                   'Bez imena'}
             </strong>
             {loadedPermit.is_legal_entity && loadedPermit.company_address
@@ -853,11 +871,11 @@ function SellForm({
             {typeof loadedPermit.status === 'string' && (
               <span>Status: <strong>{loadedPermit.status}</strong></span>
             )}
-            {typeof loadedPermit.starts_at === 'string' && (
-              <span>Od: <strong>{dateTime(loadedPermit.starts_at)}</strong></span>
+            {typeof loadedPermit.valid_from === 'string' && (
+              <span>Od: <strong>{dateTime(loadedPermit.valid_from)}</strong></span>
             )}
-            {typeof loadedPermit.ends_at === 'string' && (
-              <span>Do: <strong>{dateTime(loadedPermit.ends_at)}</strong></span>
+            {typeof loadedPermit.valid_to === 'string' && (
+              <span>Do: <strong>{dateTime(loadedPermit.valid_to)}</strong></span>
             )}
             {typeof loadedPermit.created_at === 'string' && (
               <span>Uneseno: <strong>{dateTime(loadedPermit.created_at)}</strong></span>
@@ -1077,7 +1095,7 @@ function SalesSection({
     return sales.filter((s) =>
       (s.permit?.plate ?? s.violation?.plate ?? '').toLowerCase().includes(q) ||
       (s.permit?.company_name ?? '').toLowerCase().includes(q) ||
-      (s.permit?.customer_name ?? '').toLowerCase().includes(q) ||
+      (s.permit?.customer_name ?? s.permit?.holder_label ?? '').toLowerCase().includes(q) ||
       (s.receipt_number ?? '').toLowerCase().includes(q) ||
       (s.violation?.number ?? '').toLowerCase().includes(q) ||
       (s.permit?.permit_type?.name ?? '').toLowerCase().includes(q),
@@ -1089,7 +1107,7 @@ function SalesSection({
     const body = filtered.map((s) => [
       dateTime(s.created_at),
       s.permit?.plate ?? s.violation?.plate ?? '',
-      s.permit?.is_legal_entity ? s.permit?.company_name ?? '' : s.permit?.customer_name ?? '',
+      s.permit?.is_legal_entity ? s.permit?.company_name ?? '' : s.permit?.customer_name ?? s.permit?.holder_label ?? '',
       s.kind === 'violation'
         ? `Prekršajni nalog${s.violation?.number ? ` (${s.violation.number})` : ''}`
         : s.permit?.permit_type?.name ?? '',
@@ -1184,7 +1202,7 @@ function SalesSection({
                               deliveryDate: dt,
                               dueDate: dt,
                               paymentMethod: s.permit?.payment_method || (s.method ? METHOD_LABEL[s.method] ?? s.method : 'Gotovina'),
-                              companyName: s.permit?.company_name || s.permit?.customer_name || 'Fizičko lice',
+                              companyName: s.permit?.company_name || s.permit?.customer_name || s.permit?.holder_label || 'Fizičko lice',
                               companyAddress: s.permit?.company_address || undefined,
                               companyCity: s.permit?.company_city || undefined,
                               companyPdv: s.permit?.company_pdv_broj || undefined,
