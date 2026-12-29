@@ -19,7 +19,6 @@ type ExistingPermit = {
   company_id_broj?: string | null;
   company_pdv_broj?: string | null;
   payment_method?: string | null;
-  valid_until?: string | null;
   permit_type?: { name: string } | null;
 };
 type Sale = {
@@ -499,7 +498,7 @@ function SellForm({
     const { data, error } = await supabase
       .from('permits')
       .select(
-        'id, plate, permit_type_id, customer_name, is_legal_entity, company_name, company_address, company_city, company_id_broj, company_pdv_broj, payment_method, valid_until, permit_type:permit_types(name)',
+        'id, plate, permit_type_id, customer_name, is_legal_entity, company_name, company_address, company_city, company_id_broj, company_pdv_broj, payment_method, permit_type:permit_types(name)',
       )
       .or(
         `plate.ilike.%${cleanPlate}%,customer_name.ilike.%${q}%,company_name.ilike.%${q}%`,
@@ -508,7 +507,7 @@ function SellForm({
       .limit(8);
     setLookupBusy(false);
     if (error) {
-      onError(errorText(error, 'Ne mogu pretražiti postojeće karte.'));
+      onError(`Pretraga nije uspjela: ${error.message}`);
       return;
     }
     setLookupResults((data as unknown as ExistingPermit[]) ?? []);
