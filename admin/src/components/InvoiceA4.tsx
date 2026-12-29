@@ -58,6 +58,16 @@ export default function InvoiceA4({
           box-sizing: border-box !important;
         }
 
+        #invoice-a4-print .inv-logo {
+          display: block !important;
+          width: auto !important;
+          max-width: 100% !important;
+          height: 58px !important;
+          object-fit: contain !important;
+          margin: 0 auto !important;
+          flex-shrink: 0 !important;
+        }
+
         #invoice-a4-print table {
           display: table !important;
           width: 100% !important;
@@ -252,31 +262,17 @@ export default function InvoiceA4({
               display: 'grid',
               gridTemplateColumns: '1.12fr 0.88fr',
               gap: 16,
-              alignItems: 'start',
+              alignItems: 'center',
               marginBottom: 14,
             }}
           >
-            {/* Lijevo: Logo + Naziv */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <img
-  src="/logo-light.png"
-  alt="SIK Tuzla"
-  style={{
-    height: 46,
-    width: 'auto',
-    maxWidth: 110,
-    objectFit: 'contain',
-    flexShrink: 0,
-    display: 'block',
-  }}
-/>
-                <div style={{ fontWeight: 700, fontSize: 12, lineHeight: 1.28, textAlign: 'center' }}>
-                  <div>JAVNO KOMUNALNO PREDUZEĆE</div>
-                  <div>&quot;SAOBRAĆAJ I KOMUNIKACIJE</div>
-                  <div>- TUZLA&quot; DOO TUZLA</div>
-                </div>
-              </div>
+            {/* Lijevo: Samo logo (bez duplog teksta) + adresa */}
+            <div style={{ textAlign: 'center' }}>
+              <img
+                className="inv-logo"
+                src="/logo-light.png"
+                alt='JKP "Saobraćaj i komunikacije - Tuzla" d.o.o. Tuzla'
+              />
               <div
                 style={{
                   marginTop: 6,
