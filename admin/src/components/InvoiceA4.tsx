@@ -272,11 +272,11 @@ export default function InvoiceA4({
               marginBottom: 14,
             }}
           >
-            {/* Lijevo: Samo logo (bez duplog teksta) + adresa */}
+            {/* Lijevo: Logo + adresa */}
             <div style={{ textAlign: 'center' }}>
               <img
                 className="inv-logo"
-                src="/logo-full.svg"
+                src="/logo.png"
                 alt='JKP "Saobraćaj i komunikacije - Tuzla" d.o.o. Tuzla'
               />
               <div
