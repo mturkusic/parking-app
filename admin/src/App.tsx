@@ -12,13 +12,14 @@ import Pricing from './pages/Pricing';
 import Staff from './pages/Staff';
 import Inspect from './pages/Inspect';
 import Violations from './pages/Violations';
+import ArcGisMapPage from './pages/ArcGisMapPage';
 import { watchTables } from './lib/stackTables';
 import Reports from './pages/Reports';
 
 // Stabilna funkcija: kad se <main> pojavi, tabele dobijaju oznake kolona za prikaz na telefonu.
 const mainRef = (el: HTMLElement | null) => (el ? watchTables(el) : undefined);
 
-type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'staff' | 'reports';
+type Tab = 'overview' | 'payments' | 'counter' | 'inspect' | 'permits' | 'violations' | 'shifts' | 'pricing' | 'map' | 'staff' | 'reports';
 
 type Perm = {
   module: string;
@@ -36,6 +37,7 @@ const TABS: { id: Tab; label: string; roles: string[] }[] = [
   { id: 'inspect', label: 'Kontrola', roles: ['admin', 'inspector'] },
   { id: 'shifts', label: 'Smjene', roles: ['admin', 'finance'] },
   { id: 'pricing', label: 'Zone i cjenovnik', roles: ['admin'] },
+  { id: 'map', label: 'Mapa zona', roles: ['admin', 'finance', 'cashier', 'inspector'] },
   { id: 'staff', label: 'Osoblje', roles: ['admin'] },
   { id: 'reports', label: 'Izvještaji', roles: ['admin', 'finance'] },
 ];
@@ -99,7 +101,7 @@ export default function App() {
   const hasDynamicPerms = perms !== null && Object.keys(perms).length > 0;
   const tabs = role
     ? hasDynamicPerms
-      ? TABS.filter((t) => perms[t.id]?.can_view)
+      ? TABS.filter((t) => t.id === 'map' || perms[t.id]?.can_view)
       : TABS.filter((t) => t.roles.includes(role))
     : [];
 
@@ -168,6 +170,7 @@ export default function App() {
           {current === 'permits' && <Permits canCancel={canManagePermits} />}
           {current === 'shifts' && <Shifts />}
           {current === 'pricing' && <Pricing />}
+          {current === 'map' && <ArcGisMapPage />}
           {current === 'staff' && <Staff userId={session.user.id} />}
           {current === 'reports' && <Reports />}
         </main>

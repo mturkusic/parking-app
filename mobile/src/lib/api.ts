@@ -1,10 +1,12 @@
 import { supabase } from '@/lib/supabase';
+
 export type ParkingLotMatch = {
   lot_id: string;
   lot_name: string;
   zone_id: string;
   distance_m: number;
 };
+
 export type Tariff = {
   id: string;
   name: string;
@@ -47,7 +49,6 @@ export type ParkingSession = {
   zone_name: string;
   parking_lot_name: string | null;
   receipt_number: string | null;
-  
 };
 
 const MESSAGES: Record<string, string> = {
@@ -67,6 +68,9 @@ function friendly(e: DbError): Error {
   const msg = e.message ?? '';
   for (const k of Object.keys(MESSAGES)) {
     if (msg.includes(k)) return new Error(MESSAGES[k]);
+  }
+  if (/doplatna karta|23:59/i.test(msg)) {
+    return new Error(msg);
   }
   if (e.code === '23505') return new Error('To vozilo si već dodao.');
   if (e.code === '23514') {
